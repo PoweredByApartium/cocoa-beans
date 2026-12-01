@@ -1,6 +1,7 @@
 package net.apartium.cocoabeans.commands.parsers.option;
 
-import net.apartium.cocoabeans.commands.GenericNode;
+import net.apartium.cocoabeans.commands.parsers.ParserScan;
+import net.apartium.cocoabeans.commands.parsers.ParserSite;
 import net.apartium.cocoabeans.commands.option.FlagArgument;
 import net.apartium.cocoabeans.commands.option.NamedArgument;
 import net.apartium.cocoabeans.commands.option.OptionArgument;
@@ -13,7 +14,6 @@ import org.jetbrains.annotations.NotNull;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
-import java.lang.reflect.GenericDeclaration;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -28,17 +28,19 @@ import java.util.Set;
 public class WithNamedParserFactory implements ParserFactory {
 
     @Override
-    public @NotNull Collection<ParserResult> getArgumentParser(GenericNode node, Annotation annotation, GenericDeclaration obj) {
+    public @NotNull Collection<ParserResult> getArgumentParser(ParserSite site, ParserScan scan) {
+        Annotation annotation = site.annotation();
+
         if (annotation instanceof WithFlagArguments withFlagArguments) {
             return Arrays.stream(withFlagArguments.value())
-                    .map(a -> getArgumentParser(node, a, obj))
+                    .map(a -> getArgumentParser(site.withAnnotation(a), scan))
                     .flatMap(Collection::stream)
                     .toList();
         }
 
         if (annotation instanceof WithOptionArguments withOptionArguments) {
             return Arrays.stream(withOptionArguments.value())
-                    .map(a -> getArgumentParser(node, a, obj))
+                    .map(a -> getArgumentParser(site.withAnnotation(a), scan))
                     .flatMap(Collection::stream)
                     .toList();
         }
@@ -50,7 +52,7 @@ public class WithNamedParserFactory implements ParserFactory {
                         newInstanceFlag(withFlagArgument),
                         withFlagArgument.priority()
                     ),
-                    obj instanceof Method ? Scope.VARIANT : Scope.CLASS
+                    site.element() instanceof Method ? Scope.VARIANT : Scope.CLASS
             ));
         }
 
@@ -61,7 +63,7 @@ public class WithNamedParserFactory implements ParserFactory {
                             newInstanceOption(withOptionArgument),
                             withOptionArgument.priority()
                     ),
-                    obj instanceof Method ? Scope.VARIANT : Scope.CLASS
+                    site.element() instanceof Method ? Scope.VARIANT : Scope.CLASS
             ));
         }
 

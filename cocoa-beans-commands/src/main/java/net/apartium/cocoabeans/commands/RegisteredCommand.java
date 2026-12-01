@@ -21,6 +21,8 @@ import net.apartium.cocoabeans.commands.lexer.KeywordToken;
 import net.apartium.cocoabeans.commands.lexer.UnionArgumentParserToken;
 import net.apartium.cocoabeans.commands.parsers.ArgumentParser;
 import net.apartium.cocoabeans.commands.parsers.ParserFactory;
+import net.apartium.cocoabeans.commands.parsers.ParserLayer;
+import net.apartium.cocoabeans.commands.parsers.ParserScan;
 import net.apartium.cocoabeans.commands.requirements.Requirement;
 import net.apartium.cocoabeans.commands.requirements.RequirementEvaluationContext;
 import net.apartium.cocoabeans.commands.requirements.RequirementFactory;
@@ -101,16 +103,25 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
                         RequirementFactory.createRequirementSet(node, fallbackHandle.getAnnotations(), commandManager.requirementFactories, commandManager.getExternalRequirementFactories())
                 ))
         );
-        Map<String, ArgumentParser<?>> argumentTypeHandlerMap = new HashMap<>();
+        Map<String, ArgumentParser<?>> classParsers = new HashMap<>();
         MethodHandles.Lookup publicLookup = MethodHandles.publicLookup();
 
         // Add class parsers & class parsers
-        CollectionHelpers.mergeInto(
-                argumentTypeHandlerMap,
-                ParserFactory.findClassParsers(node, clazz, commandManager.parserFactories)
+        ParserFactory.findClassParsers(
+                new ParserScanImpl(
+                        node,
+                        ParserLayer.CLASS,
+                        ParserScanImpl.layers(
+                                ParserScanImpl.layer(ParserLayer.CLASS, classParsers),
+                                ParserScanImpl.layer(ParserLayer.MANAGER, commandManager.argumentTypeHandlerMap)
+                        )
+                ),
+                clazz,
+                commandManager.parserFactories
         );
 
         // Add command manager argument parsers
+        Map<String, ArgumentParser<?>> argumentTypeHandlerMap = new HashMap<>(classParsers);
         CollectionHelpers.mergeInto(
                 argumentTypeHandlerMap,
                 commandManager.argumentTypeHandlerMap
@@ -134,6 +145,7 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
                                     clazz,
                                     node,
                                     commandOption,
+                                    classParsers,
                                     argumentTypeHandlerMap,
                                     requirementSet
                             ),
@@ -165,6 +177,7 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
                                     clazz,
                                     node,
                                     commandOption,
+                                    classParsers,
                                     argumentTypeHandlerMap,
                                     requirementSet
                             ),
@@ -333,7 +346,7 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
         SubCommand[] superSubCommands = targetMethod.getAnnotationsByType(SubCommand.class);
 
         for (SubCommand subCommand : superSubCommands) {
-            parseSubCommand(new ParserSubCommandContext(context.method, subCommand, context.clazz, context.commandNode, context.commandOption, context.argumentTypeHandlerMap, context.requirementSet), publicLookup, new ArrayList<>(), new ArrayList<>(classRequirementsResult), dirtyCommands);
+            parseSubCommand(new ParserSubCommandContext(context.method, subCommand, context.clazz, context.commandNode, context.commandOption, context.classParsers, context.argumentTypeHandlerMap, context.requirementSet), publicLookup, new ArrayList<>(), new ArrayList<>(classRequirementsResult), dirtyCommands);
         }
 
         exceptionHandle = targetMethod.getAnnotation(ExceptionHandle.class);
@@ -387,14 +400,23 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
             throw new IllegalAccessException("Static method " + context.clazz.getName() + "#" + context.method.getName() + " is not supported");
 
 
-        Map<String, ArgumentParser<?>> methodArgumentTypeHandlerMap = new HashMap<>(ParserFactory.getArgumentParsers(context.commandNode, context.method.getAnnotations(), context.method, false, commandManager.parserFactories));
+        Map<String, ArgumentParser<?>> methodArgumentTypeHandlerMap = new HashMap<>();
 
-        for (Method targetMethod : MethodUtils.getMethodsFromSuperClassAndInterface(context.method)) {
-            CollectionHelpers.mergeInto(
-                    methodArgumentTypeHandlerMap,
-                    ParserFactory.getArgumentParsers(context.commandNode, targetMethod.getAnnotations(), targetMethod, false, commandManager.parserFactories)
-            );
-        }
+        ParserScan parserScan = new ParserScanImpl(
+                context.commandNode,
+                ParserLayer.METHOD,
+                ParserScanImpl.layers(
+                        ParserScanImpl.layer(ParserLayer.METHOD, methodArgumentTypeHandlerMap),
+                        ParserScanImpl.layer(ParserLayer.CLASS, context.classParsers),
+                        ParserScanImpl.layer(ParserLayer.MANAGER, commandManager.argumentTypeHandlerMap)
+                )
+        );
+
+        // Super methods first, the method itself lasts, so it takes precedence (last registration wins)
+        for (Method targetMethod : MethodUtils.getMethodsFromSuperClassAndInterface(context.method))
+            ParserFactory.registerParsers(parserScan, targetMethod, false, commandManager.parserFactories);
+
+        ParserFactory.registerParsers(parserScan, context.method, false, commandManager.parserFactories);
 
         CollectionHelpers.mergeInto(
                 methodArgumentTypeHandlerMap,
@@ -674,6 +696,7 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
             Class<?> clazz,
             CommandNode commandNode,
             CommandOption commandOption,
+            Map<String, ArgumentParser<?>> classParsers,
             Map<String, ArgumentParser<?>> argumentTypeHandlerMap,
             RequirementSet requirementSet
     ) {

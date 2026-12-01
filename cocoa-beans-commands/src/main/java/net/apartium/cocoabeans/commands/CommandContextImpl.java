@@ -84,11 +84,13 @@ import java.util.*;
         return namedArgumentResult;
     }
 
+    @SuppressWarnings("unchecked")
     @Override
     public <T> OptionArgumentValue<T> option(OptionArgument<T> option) {
-        return (OptionArgumentValue<T>) Optional.ofNullable(namedArgumentResult.options().get(option))
+        return Optional.ofNullable(namedArgumentResult().options().get(option))
+                .map(obj -> (OptionArgumentValue<T>) obj)
                 .orElseGet(() -> new OptionArgumentValue<>(
-                        null,
+                        option,
                         null,
                         null
                 ));

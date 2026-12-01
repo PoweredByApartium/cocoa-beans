@@ -6,6 +6,7 @@ import net.apartium.cocoabeans.commands.exception.BadCommandResponse;
 import net.apartium.cocoabeans.commands.option.*;
 import net.apartium.cocoabeans.commands.parsers.ArgumentParser;
 import net.apartium.cocoabeans.commands.parsers.EmptyInputCapableParser;
+import net.apartium.cocoabeans.commands.parsers.IncludableParser;
 import net.apartium.cocoabeans.commands.parsers.UnionCappableParser;
 import net.apartium.cocoabeans.commands.parsers.exception.InvalidNamedArgumentResponse;
 import net.apartium.cocoabeans.commands.requirements.Requirement;
@@ -17,7 +18,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 @ApiStatus.AvailableSince("0.0.54")
-public class NamedArgumentParser extends ArgumentParser<NamedArgumentResult> implements UnionCappableParser<NamedArgumentResult>, EmptyInputCapableParser {
+public class NamedArgumentParser extends ArgumentParser<NamedArgumentResult> implements UnionCappableParser<NamedArgumentResult>, IncludableParser<NamedArgument>, EmptyInputCapableParser {
 
     public static final String DEFAULT_KEYWORD = "named-argument";
     public static final int DEFAULT_PRIORITY = 0;
@@ -42,6 +43,10 @@ public class NamedArgumentParser extends ArgumentParser<NamedArgumentResult> imp
             }
         }
 
+    }
+
+    public NamedArgumentParser(String keyword, int priority) {
+        this(keyword, priority, List.of());
     }
 
     public NamedArgumentParser(String keyword, Collection<NamedArgument> namedArguments) {
@@ -98,6 +103,19 @@ public class NamedArgumentParser extends ArgumentParser<NamedArgumentResult> imp
     @Override
     public Optional<TabCompletionResult> tabCompletion(CommandProcessingContext processingContext) {
         return Optional.empty();
+    }
+
+    @Override
+    public Class<NamedArgument> includeType() {
+        return NamedArgument.class;
+    }
+
+    @Override
+    public ArgumentParser<NamedArgumentResult> include(NamedArgument namedArgument) {
+        Set<NamedArgument> arguments = new HashSet<>(this.namedArguments);
+        arguments.add(namedArgument);
+
+        return new NamedArgumentParser(getKeyword(), getPriority(), arguments);
     }
 
     @Override
@@ -200,7 +218,7 @@ public class NamedArgumentParser extends ArgumentParser<NamedArgumentResult> imp
                 int newIndex = optionArgument.parser().tryParse(processingContext)
                         .orElseThrow(() -> orElseThrowParseFailure(processingContext, optionArgument));
 
-                add(optionArgument, newIndex, new OptionArgumentValue<>(optionArgument, null, "-tryParse-"));
+                add(optionArgument, newIndex, new OptionArgumentValue<>(optionArgument, null, "-tryParse-"), false);
                 return newIndex;
             }
 
@@ -244,10 +262,23 @@ public class NamedArgumentParser extends ArgumentParser<NamedArgumentResult> imp
         }
 
         private <T> void add(OptionArgument<T> argument, int index, OptionArgumentValue<T> value) {
+            add(argument, index, value, true);
+        }
+
+        private <T> void add(OptionArgument<T> argument, int index, OptionArgumentValue<T> value, boolean validateValue) {
             requireNew(argument, index);
+            if (validateValue)
+                ensuresValidation(argument, index, value.orNull());
+
             meetRequirement(argument);
 
             optionArguments.put(argument, value);
+        }
+
+        private <T> void ensuresValidation(OptionArgument<T> argument, int index, T value) {
+            BadCommandResponse badCommandResponse = argument.validate(value).orElse(null);
+            if (badCommandResponse != null)
+                throw new BadFlag(badCommandResponse.getMessage(), index, badCommandResponse);
         }
 
         private void requireNew(NamedArgument argument, int index) {

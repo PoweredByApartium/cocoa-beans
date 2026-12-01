@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -21,6 +22,43 @@ class NamedArgumentTest extends CommandTestBase {
         testCommandManager.addCommand(new NamedArgumentCommandTest());
     }
 
+    @Test
+    void soundTest() {
+        evaluate("named", "sound");
+
+        assertSoundResult(null, false, null);
+
+        evaluate("named", "sound -l");
+        assertSoundResult(null, true, null);
+
+        evaluate("named", "sound -l -p 1.5");
+        assertSoundResult(null, true, 1.5f);
+    }
+
+    @Test
+    void soundVolumeTest() {
+        evaluate("named", "sound -v 10");
+        assertEquals("You don't have permission to execute this command", sender.getMessages().remove(0));
+
+        sender.addPermission("sound.volume");
+        evaluate("named", "sound -v 10");
+        assertSoundResult(10, false, null);
+
+        evaluate("named", "sound -v 20 -l");
+        assertSoundResult(20, true, null);
+
+        evaluate("named", "sound -v 30 -l -p 1.5");
+        assertSoundResult(30, true, 1.5f);
+    }
+
+    @Test
+    void soundPitchTest() {
+        evaluate("named", "sound -p 1.5");
+        assertSoundResult(null, false, 1.5f);
+
+        evaluate("named", "sound -p 2.5");
+        assertEquals("Pitch must be between 0.5 and 2.0", sender.getMessages().remove(0));
+    }
 
     @Test
     void oneFlag() {
@@ -152,6 +190,27 @@ class NamedArgumentTest extends CommandTestBase {
 
         evaluate("named", "-v 53a");
         assertEquals("Missing value for v", sender.getMessages().remove(0));
+    }
+
+    void assertSoundResult(Integer volume, boolean loud, Float pitch) {
+        assertEquals(
+                List.of(
+                        "Sound!",
+                        "Volume: " + Optional.ofNullable(volume)
+                                .orElseGet(() -> {
+                                    Supplier<Integer> supplier = NamedArgumentCommandTest.VOLUME.defaultValueSupplier();
+                                    if (supplier == null)
+                                        return null;
+
+                                    return supplier.get();
+                                }),
+                        "Pitch: " + pitch,
+                        "Loud: " + loud
+                ),
+                sender.getMessages()
+        );
+
+        sender.getMessages().clear();
     }
 
     void assertResult(Integer volume, boolean loud, Float pitch, boolean fast, Priority priority) {

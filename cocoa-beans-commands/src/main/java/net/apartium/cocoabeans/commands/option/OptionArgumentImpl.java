@@ -1,24 +1,31 @@
 package net.apartium.cocoabeans.commands.option;
 
 import net.apartium.cocoabeans.Ensures;
+import net.apartium.cocoabeans.commands.exception.BadCommandResponse;
 import net.apartium.cocoabeans.commands.parsers.ArgumentParser;
 import net.apartium.cocoabeans.commands.requirements.Requirement;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
+/**
+ * @hidden
+ **/
 @NullMarked
-@ApiStatus.AvailableSince("0.0.54")
+@ApiStatus.Internal
 /* package-private */ record OptionArgumentImpl<T>(
         String form,
         Set<String> forms,
         String usage,
         ArgumentParser<T> parser,
         @Nullable Supplier<T> defaultValueSupplier,
-        @Nullable Requirement requirement
+        @Nullable Requirement requirement,
+        @Nullable Function<T, @Nullable BadCommandResponse> validationFunction
 ) implements OptionArgument<T> {
 
     OptionArgumentImpl {
@@ -27,6 +34,14 @@ import java.util.function.Supplier;
         Ensures.notNull(parser, "Parser cannot be null");
 
         forms = Set.copyOf(forms);
+    }
+
+    @Override
+    public Optional<BadCommandResponse> validate(T value) {
+        if (validationFunction == null)
+            return Optional.empty();
+
+        return Optional.ofNullable(validationFunction.apply(value));
     }
 
     @Override

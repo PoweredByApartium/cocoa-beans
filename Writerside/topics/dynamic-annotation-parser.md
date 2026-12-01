@@ -41,15 +41,16 @@ public class WithParserFactory implements ParserFactory {
 
     @Override
     public @NotNull List<ParserResult> getArgumentParser(
-            CommandNode commandNode, // the node where the annotation is declared
-            Annotation annotation, // the annotation, in our case an instance of WithParser
-            GenericDeclaration obj) { // the element the annotation is applied to, either class or a method
+            ParserSite site, // the annotation being processed and the element it is on: a class, a method or a field
+            ParserScan scan) { // the scan in progress: gives the command node and the parsers found so far in each layer
+        WithParser withParser = (WithParser) site.annotation();
+        CommandNode commandNode = scan.node(); // the node where the annotation is declared
         try {
             // take an arg-less constructor from the specified argument parser
             Constructor<? extends ArgumentParser<?>> ctor = (Constructor<? extends ArgumentParser<?>>[]) withParser.value().getDeclaredConstructor();
             // if annotation is applied on a method, scope should be a variant
             // otherwise, it should be a class
-            Scope scope = obj instanceof Method ? Scope.VARIANT : Scope.CLASS;
+            Scope scope = site.element() instanceof Method ? Scope.VARIANT : Scope.CLASS;
             
             // ParseResult contains two fields:
             // - the argument parser instance

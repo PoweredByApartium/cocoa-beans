@@ -87,9 +87,16 @@ public class CompoundParser<T> extends ArgumentParser<T> implements GenericNode 
 
         MethodHandles.Lookup lookup = MethodHandles.publicLookup();
 
-        CollectionHelpers.mergeInto(
-                argumentParser,
-                ParserFactory.findClassParsers(this, this.getClass(), parserFactories)
+        ParserFactory.findClassParsers(
+                new ParserScanImpl(
+                        this,
+                        ParserLayer.CLASS,
+                        ParserScanImpl.layers(
+                                ParserScanImpl.layer(ParserLayer.CLASS, argumentParser)
+                        )
+                ),
+                this.getClass(),
+                parserFactories
         );
 
         for (Method method : this.getClass().getMethods()) {
@@ -102,8 +109,23 @@ public class CompoundParser<T> extends ArgumentParser<T> implements GenericNode 
                     requirementsResult
             );
 
+            Map<String, ArgumentParser<?>> methodParsers = new HashMap<>();
+            ParserFactory.registerParsers(
+                    new ParserScanImpl(
+                            this,
+                            ParserLayer.METHOD,
+                            ParserScanImpl.layers(
+                                    ParserScanImpl.layer(ParserLayer.METHOD, methodParsers),
+                                    ParserScanImpl.layer(ParserLayer.CLASS, argumentParser)
+                            )
+                    ),
+                    method,
+                    false,
+                    parserFactories
+            );
+
             Map<String, ArgumentParser<?>> methodArgumentTypeHandlerMap = new HashMap<>(argumentParser);
-            methodArgumentTypeHandlerMap.putAll(ParserFactory.getArgumentParsers(this, method.getAnnotations(), method, false, parserFactories));
+            methodArgumentTypeHandlerMap.putAll(methodParsers);
 
             RegisteredVariant.Parameter[] parameters = RegisteredVariant.Parameter.of(this, method.getParameters(), argumentRequirementFactories);
 

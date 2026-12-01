@@ -1,14 +1,15 @@
 package net.apartium.cocoabeans.commands.option;
 
+import net.apartium.cocoabeans.commands.exception.BadCommandResponse;
 import net.apartium.cocoabeans.commands.parsers.ArgumentParser;
 import net.apartium.cocoabeans.commands.requirements.Requirement;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Optional;
 import java.util.Set;
-import java.util.function.Consumer;
-import java.util.function.Predicate;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 @NullMarked
@@ -19,7 +20,8 @@ public sealed interface OptionArgument<T> extends NamedArgument permits OptionAr
 
     ArgumentParser<T> parser();
 
-    Supplier<T> defaultValueSupplier();
+    @Nullable Supplier<T> defaultValueSupplier();
+    Optional<BadCommandResponse> validate(T value);
 
     class Builder<T> {
 
@@ -34,7 +36,9 @@ public sealed interface OptionArgument<T> extends NamedArgument permits OptionAr
         private @Nullable Supplier<T> defaultValueSupplier;
         private @Nullable Requirement requirement;
 
-        private  @Nullable String valueHint = null;
+        private @Nullable String valueHint = null;
+
+        private @Nullable Function<T, @Nullable BadCommandResponse> validationFunction = null;
 
         public Builder<T> form(String form) {
             this.form = form;
@@ -72,9 +76,8 @@ public sealed interface OptionArgument<T> extends NamedArgument permits OptionAr
             return this;
         }
 
-        // TODO
-        public Builder<T> validation(Predicate<T> validation) {
-            // TODO
+        public Builder<T> validation(Function<T, @Nullable BadCommandResponse> validationFunction) {
+            this.validationFunction = validationFunction;
             return this;
         }
 
@@ -101,7 +104,8 @@ public sealed interface OptionArgument<T> extends NamedArgument permits OptionAr
                     this.usage,
                     this.parser,
                     this.defaultValueSupplier,
-                    this.requirement
+                    this.requirement,
+                    this.validationFunction
             );
         }
 

@@ -12,7 +12,8 @@ package net.apartium.cocoabeans.commands.parsers.factory;
 
 import net.apartium.cocoabeans.StringHelpers;
 import net.apartium.cocoabeans.commands.CommandProcessingContext;
-import net.apartium.cocoabeans.commands.GenericNode;
+import net.apartium.cocoabeans.commands.parsers.ParserScan;
+import net.apartium.cocoabeans.commands.parsers.ParserSite;
 import net.apartium.cocoabeans.commands.parsers.ArgumentParser;
 import net.apartium.cocoabeans.commands.parsers.IntRangeParser;
 import net.apartium.cocoabeans.commands.parsers.ParserFactory;
@@ -20,8 +21,6 @@ import net.apartium.cocoabeans.commands.parsers.Scope;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 
-import java.lang.annotation.Annotation;
-import java.lang.reflect.GenericDeclaration;
 import java.lang.reflect.Method;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -33,8 +32,8 @@ import java.util.stream.Collectors;
 public class IntRangeParserFactory implements ParserFactory {
 
     @Override
-    public @NotNull Collection<ParserResult> getArgumentParser(GenericNode node, Annotation annoation, GenericDeclaration obj) {
-        if (!(annoation instanceof IntRangeParser intRangeParser))
+    public @NotNull Collection<ParserResult> getArgumentParser(ParserSite site, ParserScan scan) {
+        if (!(site.annotation() instanceof IntRangeParser intRangeParser))
             return Collections.emptyList();
 
         if (intRangeParser.from() > intRangeParser.to())
@@ -47,7 +46,7 @@ public class IntRangeParserFactory implements ParserFactory {
 
         return List.of(new ParserResult(
                 new IntRangeParserImpl(intRangeParser.from(), intRangeParser.to(), intRangeParser.step(), intRangeParser.keyword(), intRangeParser.priority()),
-                obj instanceof Method ? Scope.VARIANT : Scope.CLASS
+                site.element() instanceof Method ? Scope.VARIANT : Scope.CLASS
         ));
     }
 
