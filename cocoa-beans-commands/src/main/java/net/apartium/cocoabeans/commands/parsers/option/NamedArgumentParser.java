@@ -111,9 +111,9 @@ public class NamedArgumentParser extends ArgumentParser<NamedArgumentResult> imp
     }
 
     @Override
-    public ArgumentParser<NamedArgumentResult> include(NamedArgument namedArgument) {
+    public ArgumentParser<NamedArgumentResult> include(Collection<NamedArgument> values) {
         Set<NamedArgument> arguments = new HashSet<>(this.namedArguments);
-        arguments.add(namedArgument);
+        arguments.addAll(values);
 
         return new NamedArgumentParser(getKeyword(), getPriority(), arguments);
     }

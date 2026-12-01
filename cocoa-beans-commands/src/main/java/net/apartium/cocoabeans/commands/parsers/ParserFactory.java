@@ -9,6 +9,7 @@ import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -51,6 +52,13 @@ public interface ParserFactory {
                 } catch (NoSuchMethodException ignored) {
                     // ignored
                 }
+            }
+
+            for (Method method : c.getDeclaredMethods()) {
+                if (Modifier.isPublic(method.getModifiers()) || method.isSynthetic())
+                    continue;
+
+                registerParsers(scan, method, true, parserFactories);
             }
 
             for (Field field : c.getDeclaredFields())
