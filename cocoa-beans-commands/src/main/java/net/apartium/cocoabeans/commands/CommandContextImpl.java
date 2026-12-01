@@ -69,7 +69,7 @@ import java.util.*;
     private NamedArgumentResult namedArgumentResult() {
         if (namedArgumentResult == null)
             namedArgumentResult = Optional.ofNullable(parsedArgs.get(NamedArgumentResult.class))
-                    .map(List::getFirst)
+                    .map(list -> list.get(0))
                     .map(obj -> {
                         if (obj instanceof NamedArgumentResult result)
                             return result;
