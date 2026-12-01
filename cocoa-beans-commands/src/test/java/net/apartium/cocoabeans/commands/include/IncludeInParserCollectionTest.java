@@ -1,6 +1,9 @@
 package net.apartium.cocoabeans.commands.include;
 
 import net.apartium.cocoabeans.commands.CommandTestBase;
+import net.apartium.cocoabeans.commands.option.NamedArgument;
+import net.apartium.cocoabeans.commands.parsers.ArgumentParser;
+import net.apartium.cocoabeans.commands.parsers.option.NamedArgumentParser;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -121,6 +124,91 @@ class IncludeInParserCollectionTest extends CommandTestBase {
     void elementOfWrongTypeInsideWiderCollectionIsRejected() {
         Exception e = assertThrows(Exception.class, () -> testCommandManager.addCommand(new IncludeInParserCollectionCommandTest.MixedElementTypes()));
         assertTrue(messages(e).contains("is not an instance of"), messages(e));
+    }
+
+    @Test
+    void subClassAddsCollectionsAndMethodsToSuperClassGroup() {
+        testCommandManager.addCommand(new IncludeInParserCollectionCommandTest.Child());
+
+        testCommandManager.handle(sender, "collchild", "run -a -b -g".split(" "));
+
+        assertEquals(List.of("true true true"), sender.getMessages());
+    }
+
+    @Test
+    void superClassGroupIsNotAffectedBySubClass() {
+        testCommandManager.addCommand(new IncludeInParserCollectionCommandTest.Child());
+        testCommandManager.addCommand(new IncludeInParserCollectionCommandTest.Base());
+
+        testCommandManager.handle(sender, "collbase", "run -a".split(" "));
+
+        assertEquals(List.of("true false false"), sender.getMessages());
+    }
+
+    @Test
+    void duplicateFormsInsideCollectionAreRejected() {
+        Exception e = assertThrows(Exception.class, () -> testCommandManager.addCommand(new IncludeInParserCollectionCommandTest.DuplicateForms()));
+        assertTrue(messages(e).contains("already registered"), messages(e));
+    }
+
+    @Test
+    void collectionExtendsParserFromTheManager() {
+        testCommandManager.registerArgumentTypeHandler(new NamedArgumentParser(
+                "manager-coll-args",
+                List.of(NamedArgument.flag("b", "base"))
+        ));
+        testCommandManager.addCommand(new IncludeInParserCollectionCommandTest.InheritCollection());
+
+        testCommandManager.handle(sender, "collinherit", "run -b -e -f".split(" "));
+
+        assertEquals(List.of("true true true"), sender.getMessages());
+    }
+
+    @Test
+    void groupWithOnlyAnEmptyCollectionIsValid() {
+        testCommandManager.addCommand(new IncludeInParserCollectionCommandTest.OnlyEmpty());
+
+        testCommandManager.handle(sender, "collonlyempty", "run".split(" "));
+
+        assertEquals(List.of("ran"), sender.getMessages());
+    }
+
+    @Test
+    void defaultSingleIncludeBehavesLikeCollectionInclude() {
+        NamedArgumentParser empty = new NamedArgumentParser("k", 0);
+        NamedArgument a = NamedArgument.flag("a", "alpha");
+        NamedArgument b = NamedArgument.flag("b", "beta");
+
+        ArgumentParser<?> single = empty.include(a);
+        ArgumentParser<?> collection = empty.include(List.of(a));
+
+        assertInstanceOf(NamedArgumentParser.class, single);
+        assertEquals(collection.getKeyword(), single.getKeyword());
+        assertEquals(collection.getPriority(), single.getPriority());
+
+        // both keep working as base for further includes
+        assertInstanceOf(NamedArgumentParser.class, ((NamedArgumentParser) single).include(b));
+        assertInstanceOf(NamedArgumentParser.class, ((NamedArgumentParser) collection).include(List.of(b)));
+    }
+
+    @Test
+    void includeDoesNotMutateTheOriginalParser() {
+        NamedArgumentParser empty = new NamedArgumentParser("k", 0);
+        NamedArgument a = NamedArgument.flag("a", "alpha");
+
+        // would throw "already registered" on the second call if the first one changed `empty`
+        assertDoesNotThrow(() -> {
+            empty.include(a);
+            empty.include(List.of(a));
+        });
+    }
+
+    @Test
+    void includeRejectsConflictingForms() {
+        NamedArgumentParser base = new NamedArgumentParser("k", List.of(NamedArgument.flag("a", "alpha")));
+
+        assertThrows(IllegalArgumentException.class, () -> base.include(NamedArgument.flag("a", "other")));
+        assertThrows(IllegalArgumentException.class, () -> base.include(List.of(NamedArgument.flag("b", "alpha"))));
     }
 
     private static String messages(Throwable t) {

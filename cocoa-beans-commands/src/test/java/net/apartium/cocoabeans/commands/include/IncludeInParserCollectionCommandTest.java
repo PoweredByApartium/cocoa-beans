@@ -175,6 +175,66 @@ import java.util.*;
         static final List<Object> ARGS = List.of(NamedArgument.flag("a"), "nope");
     }
 
+    @Command("collbase")
+    class Base implements CommandNode {
+
+        static final FlagArgument A = NamedArgument.flag("a", "alpha");
+
+        @IncludeInParser(value = "shared-args", parser = NamedArgumentParser.class)
+        static final List<NamedArgument> BASE_ARGS = List.of(A);
+
+        @SubCommand("run <shared-args>")
+        public void run(Sender sender, CommandContext context) {
+            sender.sendMessage(context.flag(A) + " " + context.flag("beta") + " " + context.flag("gamma"));
+        }
+    }
+
+    /**
+     * Adds a collection field and a method to the group that the super class already has
+     */
+    @Command("collchild")
+    class Child extends Base {
+
+        @IncludeInParser("shared-args")
+        static final Set<NamedArgument> CHILD_ARGS = Set.of(NamedArgument.flag("b", "beta"));
+
+        @IncludeInParser("shared-args")
+        List<NamedArgument> fromMethod() {
+            return List.of(NamedArgument.flag("g", "gamma"));
+        }
+    }
+
+    @Command("collduplicate")
+    class DuplicateForms implements CommandNode {
+
+        @IncludeInParser(value = "dup-args", parser = NamedArgumentParser.class)
+        static final List<NamedArgument> ARGS = List.of(NamedArgument.flag("a", "alpha"), NamedArgument.flag("a", "again"));
+    }
+
+    @Command("collinherit")
+    class InheritCollection implements CommandNode {
+
+        @IncludeInParser(value = "manager-coll-args", parser = NamedArgumentParser.class)
+        static final List<NamedArgument> EXTRA = List.of(NamedArgument.flag("e", "extra"), NamedArgument.flag("f", "fast"));
+
+        @SubCommand("run <manager-coll-args>")
+        public void run(Sender sender, CommandContext context) {
+            sender.sendMessage(context.flag("base") + " " + context.flag("extra") + " " + context.flag("fast"));
+        }
+    }
+
+    @Command("collonlyempty")
+    class OnlyEmpty implements CommandNode {
+
+        @IncludeInParser(value = "onlyempty-args", parser = NamedArgumentParser.class)
+        static final List<NamedArgument> NOTHING = List.of();
+
+        @SubCommand("run <onlyempty-args>")
+        public void run(Sender sender, CommandContext context) {
+            sender.sendMessage("ran");
+        }
+    }
+
     @Command("collwildcard")
     class WildcardCollection implements CommandNode {
 

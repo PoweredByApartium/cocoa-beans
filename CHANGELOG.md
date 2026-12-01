@@ -1,6 +1,21 @@
 # CHANGELOG
 
 ## 0.0.54
+- [commands] Add named arguments: `NamedArgument`, `FlagArgument` (`-l` / `--loud`) and `OptionArgument<T>` (`-v 10` / `--volume 10`) with `NamedArgument#flag` and `NamedArgument#option()` builder
+- [commands] Add `NamedArgumentParser` and `InvalidNamedArgumentResponse`
+- [commands] Add `@WithFlagArgument` and `@WithOptionArgument` (and their repeatable containers) to declare named arguments on a command or method
+- [commands] Read named arguments from `CommandContext#flag`, `CommandContext#option`, `CommandContext#flags`, `CommandContext#options` and `CommandContext#namedArgument`
+- [commands] Add `@IncludeInParser` and `IncludableParser`, include fields and methods without parameters in a parser by group name, from a class, its super classes or the command manager
+- [commands] `@IncludeInParser` supports collections, every element is included in the group's parser
+- [commands] Non-public methods are now scanned for parser annotations
+- [commands] Add `EmptyInputCapableParser` for parsers that may succeed without consuming input
+- [commands] Add `UnionCappableParser` to merge parsers with the same keyword, and union tokens in the command lexer
+- [commands] Add `ParserScan`, `ParserSite`, `ParserLayers`, `ParserLayer` and `LayeredParser`, parsers are now registered in layers (command manager, class, method) so a factory can see and extend a parser from a wider layer
+- [commands] 💥 **Breaking** `ParserFactory#getArgumentParser(GenericNode, Annotation, GenericDeclaration)` is now `getArgumentParser(ParserSite, ParserScan)`, factories need to know the layers and which element (class, method, field) was annotated, and register parsers into the scan instead of returning a map
+- [commands] Update all built-in `ParserFactory` implementations (`WithParserFactory`, `SourceParserFactory`, `IntRangeParserFactory`, `ParserProviderFactory`, `WithNamedParserFactory` and `IncludeInParserFactory`) to the new `getArgumentParser(ParserSite, ParserScan)` signature, custom `ParserFactory` implementations need to be updated the same way
+- [commands] 💥 **Breaking** `ParserFactory#findClassParsers` and `ParserFactory#getArgumentParsers` no longer return a map, use `ParserFactory#registerParsers` / `registerAnnotationParsers` with a `ParserScan`, so a parser can build on one registered earlier
+- [commands] 💥 **Breaking** `CommandContext` is now an interface instead of a record (`new CommandContext(...)` is gone, `CommandContextImpl` is internal), so named argument accessors can be added without exposing the internal state
+- [commands] 💥 **Breaking** `CommandContext#error()` returns `Optional<BadCommandResponse>` instead of a nullable value, to make the missing error explicit
 - [common] Add 26.3 to MinecraftVersion
 - [common] Add `OptionalFloat#ifPresentOrElse`
 - [repo] Upgrade to Gradle 9.7.1
