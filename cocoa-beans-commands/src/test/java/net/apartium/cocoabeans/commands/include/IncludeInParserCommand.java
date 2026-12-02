@@ -7,9 +7,10 @@ import net.apartium.cocoabeans.commands.option.OptionArgument;
 import net.apartium.cocoabeans.commands.parsers.FloatParser;
 import net.apartium.cocoabeans.commands.parsers.IncludeInParser;
 import net.apartium.cocoabeans.commands.parsers.IntParser;
+import net.apartium.cocoabeans.commands.parsers.StringParser;
 import net.apartium.cocoabeans.commands.parsers.option.NamedArgumentParser;
 
-/* package-private */ interface IncludeInParserCommandTest {
+/* package-private */ interface IncludeInParserCommand {
 
     /**
      * The declaration of the group is on the LAST field, on purpose
@@ -26,9 +27,11 @@ import net.apartium.cocoabeans.commands.parsers.option.NamedArgumentParser;
                 .parser(new IntParser(0))
                 .build();
 
+        static final FlagArgument LOUD = NamedArgument.flag("l", "loud");
+
         // private instance field
         @IncludeInParser("sound-args")
-        private final FlagArgument loud = NamedArgument.flag("l", "loud");
+        private final FlagArgument loud = LOUD;
 
         @IncludeInParser(value = "sound-args", parser = NamedArgumentParser.class)
         static final OptionArgument<Float> PITCH = NamedArgument.<Float>option()
@@ -60,7 +63,7 @@ import net.apartium.cocoabeans.commands.parsers.option.NamedArgumentParser;
         @SubCommand("quiet <sound-args>")
         public void quiet(Sender sender, CommandContext context) {
             sender.sendMessage("quiet: " + context.flag(QUIET));
-            sender.sendMessage("loud: " + context.flag("loud"));
+            sender.sendMessage("loud: " + context.flag(LOUD));
         }
     }
 
@@ -70,6 +73,8 @@ import net.apartium.cocoabeans.commands.parsers.option.NamedArgumentParser;
     @Command("inherit")
     class Inherit implements CommandNode {
 
+        static final FlagArgument BASE = NamedArgument.flag("b", "base");
+
         static final FlagArgument EXTRA = NamedArgument.flag("e", "extra");
 
         @IncludeInParser(value = "manager-args", parser = NamedArgumentParser.class)
@@ -78,7 +83,7 @@ import net.apartium.cocoabeans.commands.parsers.option.NamedArgumentParser;
         @SubCommand("run <manager-args>")
         public void run(Sender sender, CommandContext context) {
             sender.sendMessage("extra: " + context.flag(EXTRA));
-            sender.sendMessage("base: " + context.flag("base"));
+            sender.sendMessage("base: " + context.flag(BASE));
         }
     }
 
@@ -96,6 +101,51 @@ import net.apartium.cocoabeans.commands.parsers.option.NamedArgumentParser;
         @SubCommand("run <manager-args>")
         public void run(Sender sender, CommandContext context) {
             sender.sendMessage("extra: " + context.flag(EXTRA));
+        }
+    }
+
+    @Command("variant")
+    class TwoVariant implements CommandNode {
+
+        @IncludeInParser(value = "first", parser = NamedArgumentParser.class)
+        static final FlagArgument ALPHA = NamedArgument.flag("alpha");
+
+        @IncludeInParser(value = "second", parser = NamedArgumentParser.class)
+        static final FlagArgument BETA = NamedArgument.flag("beta");
+
+        @SubCommand("<first> run <second>")
+        public void run(Sender sender, CommandContext context) {
+            sender.sendMessage("alpha: " + context.flag(ALPHA));
+            sender.sendMessage("beta: " + context.flag(BETA));
+        }
+
+    }
+
+    @Command("optionVariant")
+    class OptionVariant implements CommandNode {
+
+        @IncludeInParser(value = "first", parser = NamedArgumentParser.class)
+        static final OptionArgument<String> FIRST_SHARED = NamedArgument.<String>option()
+                .form("shared")
+                .parser(new StringParser(0))
+                .usage("Shared option")
+                .build();
+
+        @IncludeInParser(value = "second", parser = NamedArgumentParser.class)
+        static final OptionArgument<String> SECOND_SHARED = NamedArgument.<String>option()
+                .form("shared")
+                .parser(new StringParser(0))
+                .usage("Shared option")
+                .build();
+
+        @IncludeInParser(value = "first", parser = NamedArgumentParser.class)
+        static final FlagArgument ALPHA = NamedArgument.flag("alpha");
+
+        @SubCommand("<first> run <second>")
+        public void run(Sender sender, CommandContext context) {
+            sender.sendMessage("alpha: " + context.flag(ALPHA));
+            sender.sendMessage("first: " + context.option(FIRST_SHARED).get().orElse("none"));
+            sender.sendMessage("second: " + context.option(SECOND_SHARED).get().orElse("none"));
         }
     }
 

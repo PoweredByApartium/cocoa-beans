@@ -152,12 +152,14 @@ import java.util.*;
         @IncludeInParser(value = "object-args", parser = NamedArgumentParser.class)
         static final Object WIDE = A;
 
+        static final FlagArgument B = NamedArgument.flag("b", "beta");
+
         @IncludeInParser("object-args")
-        static final Collection<?> WIDE_COLLECTION = List.of(NamedArgument.flag("b", "beta"));
+        static final Collection<?> WIDE_COLLECTION = List.of(B);
 
         @SubCommand("run <object-args>")
         public void run(Sender sender, CommandContext context) {
-            sender.sendMessage(context.flag("alpha") + " " + context.flag("beta"));
+            sender.sendMessage(context.flag(A) + " " + context.flag(B));
         }
     }
 
@@ -180,12 +182,15 @@ import java.util.*;
 
         static final FlagArgument A = NamedArgument.flag("a", "alpha");
 
+        static final FlagArgument BETA = NamedArgument.flag("b", "beta");
+        static final FlagArgument GAMMA = NamedArgument.flag("g", "gamma");
+
         @IncludeInParser(value = "shared-args", parser = NamedArgumentParser.class)
         static final List<NamedArgument> BASE_ARGS = List.of(A);
 
         @SubCommand("run <shared-args>")
         public void run(Sender sender, CommandContext context) {
-            sender.sendMessage(context.flag(A) + " " + context.flag("beta") + " " + context.flag("gamma"));
+            sender.sendMessage(context.flag(A) + " " + context.flag(BETA) + " " + context.flag(GAMMA));
         }
     }
 
@@ -196,11 +201,11 @@ import java.util.*;
     class Child extends Base {
 
         @IncludeInParser("shared-args")
-        static final Set<NamedArgument> CHILD_ARGS = Set.of(NamedArgument.flag("b", "beta"));
+        static final Set<NamedArgument> CHILD_ARGS = Set.of(BETA);
 
         @IncludeInParser("shared-args")
         List<NamedArgument> fromMethod() {
-            return List.of(NamedArgument.flag("g", "gamma"));
+            return List.of(GAMMA);
         }
     }
 
@@ -214,12 +219,16 @@ import java.util.*;
     @Command("collinherit")
     class InheritCollection implements CommandNode {
 
+        static final FlagArgument BASE = NamedArgument.flag("b", "base");
+        static final FlagArgument E = NamedArgument.flag("e", "extra");
+        static final FlagArgument F = NamedArgument.flag("f", "fast");
+
         @IncludeInParser(value = "manager-coll-args", parser = NamedArgumentParser.class)
-        static final List<NamedArgument> EXTRA = List.of(NamedArgument.flag("e", "extra"), NamedArgument.flag("f", "fast"));
+        static final List<NamedArgument> EXTRA = List.of(E, F);
 
         @SubCommand("run <manager-coll-args>")
         public void run(Sender sender, CommandContext context) {
-            sender.sendMessage(context.flag("base") + " " + context.flag("extra") + " " + context.flag("fast"));
+            sender.sendMessage(context.flag(BASE) + " " + context.flag(E) + " " + context.flag(F));
         }
     }
 
@@ -238,12 +247,14 @@ import java.util.*;
     @Command("collwildcard")
     class WildcardCollection implements CommandNode {
 
+        static final FlagArgument W = NamedArgument.flag("w");
+
         @IncludeInParser(value = "wild-args", parser = NamedArgumentParser.class)
-        static final List<? extends NamedArgument> WILD = List.of(NamedArgument.flag("w"));
+        static final List<? extends NamedArgument> WILD = List.of(W);
 
         @SubCommand("run <wild-args>")
         public void run(Sender sender, CommandContext context) {
-            sender.sendMessage("w: " + context.flag("w"));
+            sender.sendMessage("w: " + context.flag(W));
         }
     }
 

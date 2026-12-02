@@ -12,14 +12,12 @@ package net.apartium.cocoabeans.commands;
 
 import net.apartium.cocoabeans.commands.exception.BadCommandResponse;
 import net.apartium.cocoabeans.commands.option.FlagArgument;
-import net.apartium.cocoabeans.commands.option.NamedArgument;
 import net.apartium.cocoabeans.commands.option.OptionArgument;
 import net.apartium.cocoabeans.commands.option.OptionArgumentValue;
 import org.jetbrains.annotations.ApiStatus;
 
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Stream;
 
 /**
  * Represents the context of a command after it has been processed
@@ -70,31 +68,5 @@ public interface CommandContext {
 
     @ApiStatus.AvailableSince("0.0.54")
     Set<FlagArgument> flags();
-
-    default <T> OptionArgumentValue<T> option(String form) {
-        return (OptionArgumentValue<T>) options().stream()
-                .filter(arg -> arg.argument().form().equalsIgnoreCase(form) || arg.argument().forms().contains(form))
-                .findFirst()
-                .orElseGet(() -> new OptionArgumentValue<>(
-                        null, null, null
-                ));
-    }
-
-    default boolean flag(String form) {
-        return flags().stream()
-                .anyMatch(arg -> arg.form().equalsIgnoreCase(form) || arg.forms().contains(form));
-    }
-
-    @ApiStatus.AvailableSince("0.0.54")
-    default NamedArgument namedArgument(String form) {
-        return Stream.concat(
-                        options().stream()
-                                .map(OptionArgumentValue::argument),
-                        flags().stream()
-                )
-                .filter(arg -> arg.form().equalsIgnoreCase(form) || arg.forms().contains(form))
-                .findFirst()
-                .orElse(null);
-    }
 
 }

@@ -30,7 +30,7 @@ public sealed interface OptionArgument<T> extends NamedArgument permits OptionAr
         }
 
         private String form;
-        private Set<String> forms;
+        private Set<String> forms = Set.of();
         private String usage;
         private ArgumentParser<T> parser;
         private @Nullable Supplier<T> defaultValueSupplier;

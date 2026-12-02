@@ -11,41 +11,7 @@ import net.apartium.cocoabeans.commands.parsers.exception.AmbiguousMappedKeyResp
 import net.apartium.cocoabeans.commands.parsers.exception.InvalidNamedArgumentResponse;
 import net.apartium.cocoabeans.commands.parsers.exception.NoSuchElementInMapResponse;
 import net.apartium.cocoabeans.commands.parsers.option.NamedArgumentParser;
-import net.apartium.cocoabeans.commands.parsers.option.WithOptionArgument;
-import net.apartium.cocoabeans.commands.parsers.option.WithFlagArgument;
 
-@WithOptionArgument(
-        keyword = "volume",
-        form = "v",
-        aliases = "volume",
-        usage = "Set volume",
-        parser = IntParser.class
-)
-@WithOptionArgument(
-        keyword = "pitch",
-        form = "pitch",
-        usage = "Set pitch",
-        parser = FloatParser.class
-)
-@WithOptionArgument(
-        keyword = "priority-argument",
-        form = "p",
-        aliases = "priority",
-        usage = "Set priority",
-        parser = Priority.Parser.class
-)
-@WithFlagArgument(
-        keyword = "loud-flag",
-        form = "l",
-        aliases = "loud",
-        usage = "Set if loud"
-)
-@WithFlagArgument(
-        keyword = "fast-flag",
-        form = "f",
-        aliases = "fast",
-        usage = "Set if fast"
-)
 @Command("named")
 /* package-private */ class NamedArgumentCommandTest implements CommandNode {
 
@@ -82,6 +48,42 @@ import net.apartium.cocoabeans.commands.parsers.option.WithFlagArgument;
     @IncludeInParser("sound-args")
     static final FlagArgument LOUD = NamedArgument.flag("l", "loud");
 
+    @IncludeInParser(
+            value = "named-args",
+            parser = NamedArgumentParser.class
+    )
+    static final OptionArgument<Integer> NAMED_VOLUME =
+            NamedArgument.<Integer>option()
+                    .form("v")
+                    .forms("volume")
+                    .usage("Set volume")
+                    .parser(new IntParser(0))
+                    .build();
+
+    @IncludeInParser("named-args")
+    static final OptionArgument<Float> NAMED_PITCH =
+            NamedArgument.<Float>option()
+                    .form("pitch")
+                    .forms()
+                    .usage("Set pitch")
+                    .parser(new FloatParser(0))
+                    .build();
+
+    @IncludeInParser("named-args")
+    static final OptionArgument<Priority> NAMED_PRIORITY =
+            NamedArgument.<Priority>option()
+                    .form("p")
+                    .forms("priority")
+                    .usage("Set priority")
+                    .parser(new Priority.Parser(0))
+                    .build();
+
+    @IncludeInParser("named-args")
+    static final FlagArgument NAMED_LOUD = NamedArgument.flag("l", "loud");
+
+    @IncludeInParser("named-args")
+    static final FlagArgument NAMED_FAST = NamedArgument.flag("f", "fast");
+
     @SubCommand("sound <sound-args>")
     public void sound(Sender sender, CommandContext context) {
         sender.sendMessage("Sound!");
@@ -90,9 +92,9 @@ import net.apartium.cocoabeans.commands.parsers.option.WithFlagArgument;
         sender.sendMessage("Loud: " + context.flag(LOUD));
     }
 
-    @SubCommand("<volume+loud-flag+pitch+fast-flag+priority-argument>")
+    @SubCommand("<named-args>")
     public void named(Sender sender, CommandContext context) {
-        OptionArgumentValue<Integer> option = context.option("volume");
+        OptionArgumentValue<Integer> option = context.option(NAMED_VOLUME);
         sender.sendMessage(
                 "volume: " + (option.isSet()
                         ? option.orNull()
@@ -100,10 +102,10 @@ import net.apartium.cocoabeans.commands.parsers.option.WithFlagArgument;
                 )
         );
 
-        boolean loud = context.flag("loud");
+        boolean loud = context.flag(NAMED_LOUD);
         sender.sendMessage("loud: " + loud);
 
-        OptionArgumentValue<Float> pitch = context.option("pitch");
+        OptionArgumentValue<Float> pitch = context.option(NAMED_PITCH);
         sender.sendMessage(
                 "pitch: " + (pitch.isSet()
                         ? pitch.orNull()
@@ -111,10 +113,10 @@ import net.apartium.cocoabeans.commands.parsers.option.WithFlagArgument;
                 )
         );
 
-        boolean fast = context.flag("fast");
+        boolean fast = context.flag(NAMED_FAST);
         sender.sendMessage("fast: " + fast);
 
-        OptionArgumentValue<Priority> priority = context.option("priority");
+        OptionArgumentValue<Priority> priority = context.option(NAMED_PRIORITY);
         sender.sendMessage(
                 "priority: " + (priority.isSet()
                         ? priority.orNull()
@@ -123,13 +125,13 @@ import net.apartium.cocoabeans.commands.parsers.option.WithFlagArgument;
         );
     }
 
-    @SubCommand("<volume+loud-flag+pitch+fast-flag+priority-argument> test")
+    @SubCommand("<named-args> test")
     public void named2(Sender sender, CommandContext context) {
         sender.sendMessage("test");
         named(sender, context);
     }
 
-    @SubCommand("testB <volume+loud-flag+pitch+fast-flag+priority-argument>")
+    @SubCommand("testB <named-args>")
     public void named3(Sender sender, CommandContext context) {
         sender.sendMessage("test2");
         named(sender, context);

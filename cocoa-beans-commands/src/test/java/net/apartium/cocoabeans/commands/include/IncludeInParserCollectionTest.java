@@ -155,7 +155,7 @@ class IncludeInParserCollectionTest extends CommandTestBase {
     void collectionExtendsParserFromTheManager() {
         testCommandManager.registerArgumentTypeHandler(new NamedArgumentParser(
                 "manager-coll-args",
-                List.of(NamedArgument.flag("b", "base"))
+                List.of(IncludeInParserCollectionCommandTest.InheritCollection.BASE)
         ));
         testCommandManager.addCommand(new IncludeInParserCollectionCommandTest.InheritCollection());
 

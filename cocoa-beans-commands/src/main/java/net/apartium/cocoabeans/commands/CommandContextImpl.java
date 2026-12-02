@@ -19,6 +19,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 /* package-private */ final class CommandContextImpl implements CommandContext {
     private final Sender sender;
@@ -69,18 +70,34 @@ import java.util.*;
     private NamedArgumentResult namedArgumentResult() {
         if (namedArgumentResult == null)
             namedArgumentResult = Optional.ofNullable(parsedArgs.get(NamedArgumentResult.class))
-                    .map(list -> list.get(0))
+                    .stream()
+                    .flatMap(List::stream)
                     .map(obj -> {
-                        if (obj instanceof NamedArgumentResult result)
-                            return result;
-                        if (obj instanceof Optional<?> optional)
-                            return optional.orElse(null);
+                        if (obj instanceof NamedArgumentResult namedArgumentResult)
+                            return namedArgumentResult;
+
+                        if (obj instanceof Optional<?> opt && opt.orElse(null) instanceof NamedArgumentResult namedArgumentResult)
+                            return namedArgumentResult;
 
                         return null;
                     })
-                    .map(NamedArgumentResult.class::cast)
-                    .orElseGet(() -> new NamedArgumentResult(Set.of(), Map.of()));
-
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.teeing(
+                            Collectors.flatMapping(
+                                    r -> r.flags().stream(),
+                                    Collectors.toUnmodifiableSet()
+                            ),
+                            Collectors.flatMapping(
+                                    r -> r.options().entrySet().stream(),
+                                    Collectors.toMap(
+                                            Map.Entry::getKey,
+                                            Map.Entry::getValue,
+                                            (existing, replacement) -> replacement,
+                                            IdentityHashMap::new
+                                    )
+                            ),
+                            NamedArgumentResult::new
+                    ));
         return namedArgumentResult;
     }
 

@@ -15,7 +15,6 @@ import net.apartium.cocoabeans.commands.requirements.RequirementResult;
 import org.jetbrains.annotations.ApiStatus;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 @ApiStatus.AvailableSince("0.0.54")
 public class NamedArgumentParser extends ArgumentParser<NamedArgumentResult> implements UnionCappableParser<NamedArgumentResult>, IncludableParser<NamedArgument>, EmptyInputCapableParser {
@@ -112,7 +111,9 @@ public class NamedArgumentParser extends ArgumentParser<NamedArgumentResult> imp
 
     @Override
     public ArgumentParser<NamedArgumentResult> include(Collection<NamedArgument> values) {
-        Set<NamedArgument> arguments = new HashSet<>(this.namedArguments);
+        // by identity, so an equal copy reaches the constructor and is rejected instead of being dropped
+        Set<NamedArgument> arguments = Collections.newSetFromMap(new IdentityHashMap<>());
+        arguments.addAll(this.namedArguments);
         arguments.addAll(values);
 
         return new NamedArgumentParser(getKeyword(), getPriority(), arguments);
@@ -120,7 +121,8 @@ public class NamedArgumentParser extends ArgumentParser<NamedArgumentResult> imp
 
     @Override
     public ArgumentParser<NamedArgumentResult> union(ArgumentParser<?>... parsers) {
-        Set<NamedArgument> arguments = new HashSet<>(this.namedArguments);
+        Set<NamedArgument> arguments = Collections.newSetFromMap(new IdentityHashMap<>());
+        arguments.addAll(this.namedArguments);
 
         for (ArgumentParser<?> parser : parsers) {
             if (!(parser instanceof NamedArgumentParser namedArgumentParser))
@@ -135,7 +137,7 @@ public class NamedArgumentParser extends ArgumentParser<NamedArgumentResult> imp
     private final class Reader {
 
         private final Set<FlagArgument> flagArguments = Collections.newSetFromMap(new IdentityHashMap<>());
-        private final Map<OptionArgument<?>, OptionArgumentValue<?>> optionArguments = new ConcurrentHashMap<>();
+        private final Map<OptionArgument<?>, OptionArgumentValue<?>> optionArguments = new IdentityHashMap<>();
         private final CommandProcessingContext context;
         private final List<String> args;
         private final boolean tryParse;

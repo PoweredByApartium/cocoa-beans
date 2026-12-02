@@ -7,8 +7,7 @@ Available Since 0.0.54
 **Table of content:**
 - [Introduction](#introduction)
 - [Usage](#usage)
-  - [Annotations (quick & simple)](#annotations-quick-simple)
-  - [Manual registration (recommended)](#manual-registration-recommended)
+  - [Registration](#registration)
   - [Accessing named arguments](#accessing-named-arguments)
   - [Error handling](#error-handling)
   - [Tab completion](#tab-completion)
@@ -37,44 +36,9 @@ The third shows the biggest practical benefit: changing pitch does not require s
 
 ## Usage
 
-There are two ways to declare named arguments: **annotations** for quick prototyping with a few items, and **manual registration** for full control. Manual registration is the recommended approach for most real commands.
+### Registration
 
-### Annotations (quick & simple)
-
-Annotations work well when you have a small number of simple flags or options and don't need requirements, default values, or shared references.</br>
-However, they get ugly fast as the number of arguments grows -- each one needs its own annotation block with a keyword, and you must union them all with `+` in the `@SubCommand`.
-
-`@WithOptionArgument` declares an option, `@WithFlagArgument` declares a flag. Both are repeatable.
-
-```java
-@WithOptionArgument(
-        keyword = "volume",
-        form = "v", aliases = "volume",
-        usage = "Set volume",
-        parser = IntParser.class
-)
-@WithFlagArgument(
-        keyword = "loud-flag",
-        form = "l", aliases = "loud",
-        usage = "Set if loud"
-)
-@Command("sound")
-public class SoundCommand implements CommandNode {
-
-    @SubCommand("<volume+loud-flag>")
-    public void sound(Sender sender, CommandContext context) {
-        OptionArgumentValue<Integer> vol = context.option("volume");
-        boolean loud = context.flag("loud");
-        // ...
-    }
-}
-```
-
-The `+` syntax in `@SubCommand` unions the parsers together via `UnionCappableParser` (see [below](#unioncappableparser)).
-
-### Manual registration (recommended)
-
-For any real command, register a `NamedArgumentParser` directly. This gives you access to requirements, default values, value hints, and -- most importantly -- `static final` references for fast, type-safe access in your handler.
+Declare each argument as a `static final` field and register them in a `NamedArgumentParser`. You read the results through those same references: arguments are matched by instance, not by form.
 
 <tabs>
 
@@ -171,10 +135,8 @@ Use `CommandContext` to retrieve parsed values:
 
 | Method                           | Returns                  | Description                                |
 |----------------------------------|--------------------------|--------------------------------------------|
-| `context.option(VOLUME)`         | `OptionArgumentValue<T>` | Get option by reference (fast)             |
-| `context.option("volume")`       | `OptionArgumentValue<T>` | Get option by form or alias (lookup)       |
-| `context.flag(LOUD)`             | `boolean`                | Check flag by reference (fast)             |
-| `context.flag("loud")`           | `boolean`                | Check flag by form or alias (lookup)       |
+| `context.option(VOLUME)`         | `OptionArgumentValue<T>` | Get option by reference                    |
+| `context.flag(LOUD)`             | `boolean`                | Check flag by reference                    |
 | `context.options()`              | `Set<OptionArgumentValue>` | All parsed options                       |
 | `context.flags()`                | `Set<FlagArgument>`      | All parsed flags                           |
 
@@ -250,7 +212,7 @@ ArgumentParser<NamedArgumentResult> union(ArgumentParser<?>... parsers) {
 }
 ```
 
-This is what annotations rely on -- each `@WithOptionArgument` / `@WithFlagArgument` creates a separate `NamedArgumentParser`, and `+` unions them. With manual registration, you create a single parser with all arguments already included, so no union is needed.
+If you create a single parser with all arguments already included, no union is needed.
 
 ### Implementing your own
 

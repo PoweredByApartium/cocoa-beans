@@ -13,7 +13,7 @@ class IncludeInParserTest extends CommandTestBase {
 
     @Test
     void allFieldKindsAreIncluded() {
-        testCommandManager.addCommand(new IncludeInParserCommandTest.Basic());
+        testCommandManager.addCommand(new IncludeInParserCommand.Basic());
 
         testCommandManager.handle(sender, "include", "sound -v 10 -l -p 1.5".split(" "));
 
@@ -22,7 +22,7 @@ class IncludeInParserTest extends CommandTestBase {
 
     @Test
     void groupDeclarationCanBeOnAnyField() {
-        testCommandManager.addCommand(new IncludeInParserCommandTest.Basic());
+        testCommandManager.addCommand(new IncludeInParserCommand.Basic());
 
         // VOLUME and loud don't declare the parser, PITCH (declared last) does
         testCommandManager.handle(sender, "include", "sound --volume 3".split(" "));
@@ -32,7 +32,7 @@ class IncludeInParserTest extends CommandTestBase {
 
     @Test
     void subClassExtendsSuperClassGroup() {
-        testCommandManager.addCommand(new IncludeInParserCommandTest.Extended());
+        testCommandManager.addCommand(new IncludeInParserCommand.Extended());
 
         // loud comes from the super class, quiet from the sub class
         testCommandManager.handle(sender, "included", "quiet -q -l".split(" "));
@@ -44,9 +44,9 @@ class IncludeInParserTest extends CommandTestBase {
     void inheritExtendsParserFromTheManager() {
         testCommandManager.registerArgumentTypeHandler(new NamedArgumentParser(
                 "manager-args",
-                List.of(NamedArgument.flag("b", "base"))
+                List.of(IncludeInParserCommand.Inherit.BASE)
         ));
-        testCommandManager.addCommand(new IncludeInParserCommandTest.Inherit());
+        testCommandManager.addCommand(new IncludeInParserCommand.Inherit());
 
         testCommandManager.handle(sender, "inherit", "run -b -e".split(" "));
 
@@ -59,11 +59,58 @@ class IncludeInParserTest extends CommandTestBase {
                 "manager-args",
                 List.of(NamedArgument.flag("b", "base"))
         ));
-        testCommandManager.addCommand(new IncludeInParserCommandTest.Fresh());
+        testCommandManager.addCommand(new IncludeInParserCommand.Fresh());
 
         testCommandManager.handle(sender, "fresh", "run -e".split(" "));
 
         assertEquals(List.of("extra: true"), sender.getMessages());
     }
+
+    @Test
+    void alphaBetaTest() {
+        testCommandManager.addCommand(new IncludeInParserCommand.TwoVariant());
+
+        testCommandManager.handle(sender, "variant", "--alpha run --beta".split(" "));
+        assertEquals(List.of("alpha: true", "beta: true"), sender.getMessages());
+
+        sender.getMessages().clear();
+
+        testCommandManager.handle(sender, "variant", "run --beta".split(" "));
+        assertEquals(List.of("alpha: false", "beta: true"), sender.getMessages());
+
+        sender.getMessages().clear();
+
+        testCommandManager.handle(sender, "variant", "--alpha run".split(" "));
+        assertEquals(List.of("alpha: true", "beta: false"), sender.getMessages());
+
+        sender.getMessages().clear();
+
+        testCommandManager.handle(sender, "variant", "run".split(" "));
+        assertEquals(List.of("alpha: false", "beta: false"), sender.getMessages());
+    }
+
+    @Test
+    void optionMergeAndIdentityTest() {
+        testCommandManager.addCommand(new IncludeInParserCommand.OptionVariant());
+
+        testCommandManager.handle(sender, "optionVariant", "--alpha --shared one run --shared two".split(" "));
+        assertEquals(List.of("alpha: true", "first: one", "second: two"), sender.getMessages());
+
+        sender.getMessages().clear();
+
+        testCommandManager.handle(sender, "optionVariant", "--shared one run".split(" "));
+        assertEquals(List.of("alpha: false", "first: one", "second: none"), sender.getMessages());
+
+        sender.getMessages().clear();
+
+        testCommandManager.handle(sender, "optionVariant", "run --shared two".split(" "));
+        assertEquals(List.of("alpha: false", "first: none", "second: two"), sender.getMessages());
+
+        sender.getMessages().clear();
+
+        testCommandManager.handle(sender, "optionVariant", "run".split(" "));
+        assertEquals(List.of("alpha: false", "first: none", "second: none"), sender.getMessages());
+    }
+
 
 }
