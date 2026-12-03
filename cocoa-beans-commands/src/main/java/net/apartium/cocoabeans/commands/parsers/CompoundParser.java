@@ -87,17 +87,15 @@ public class CompoundParser<T> extends ArgumentParser<T> implements GenericNode 
 
         MethodHandles.Lookup lookup = MethodHandles.publicLookup();
 
-        ParserFactory.findClassParsers(
-                new ParserScanImpl(
-                        this,
-                        ParserLayer.CLASS,
-                        ParserScanImpl.layers(
-                                ParserScanImpl.layer(ParserLayer.CLASS, argumentParser)
-                        )
-                ),
-                this.getClass(),
-                parserFactories
+        ParserScanImpl classScan = new ParserScanImpl(
+                this,
+                ParserLayer.CLASS,
+                ParserScanImpl.layers(
+                        ParserScanImpl.layer(ParserLayer.CLASS, argumentParser)
+                )
         );
+        ParserFactory.findClassParsers(classScan, this.getClass(), parserFactories);
+        classScan.resolveParsers();
 
         for (Method method : this.getClass().getMethods()) {
             ParserVariant[] parserVariants = method.getAnnotationsByType(ParserVariant.class);
@@ -110,19 +108,16 @@ public class CompoundParser<T> extends ArgumentParser<T> implements GenericNode 
             );
 
             Map<String, ArgumentParser<?>> methodParsers = new HashMap<>();
-            ParserFactory.registerParsers(
-                    new ParserScanImpl(
-                            this,
-                            ParserLayer.METHOD,
-                            ParserScanImpl.layers(
-                                    ParserScanImpl.layer(ParserLayer.METHOD, methodParsers),
-                                    ParserScanImpl.layer(ParserLayer.CLASS, argumentParser)
-                            )
-                    ),
-                    method,
-                    false,
-                    parserFactories
+            ParserScanImpl methodScan = new ParserScanImpl(
+                    this,
+                    ParserLayer.METHOD,
+                    ParserScanImpl.layers(
+                            ParserScanImpl.layer(ParserLayer.METHOD, methodParsers),
+                            ParserScanImpl.layer(ParserLayer.CLASS, argumentParser)
+                    )
             );
+            ParserFactory.registerParsers(methodScan, method, false, parserFactories);
+            methodScan.resolveParsers();
 
             Map<String, ArgumentParser<?>> methodArgumentTypeHandlerMap = new HashMap<>(argumentParser);
             methodArgumentTypeHandlerMap.putAll(methodParsers);

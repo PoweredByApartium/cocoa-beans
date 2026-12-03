@@ -107,18 +107,16 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
         MethodHandles.Lookup publicLookup = MethodHandles.publicLookup();
 
         // Add class parsers & class parsers
-        ParserFactory.findClassParsers(
-                new ParserScanImpl(
-                        node,
-                        ParserLayer.CLASS,
-                        ParserScanImpl.layers(
-                                ParserScanImpl.layer(ParserLayer.CLASS, classParsers),
-                                ParserScanImpl.layer(ParserLayer.MANAGER, commandManager.argumentTypeHandlerMap)
-                        )
-                ),
-                clazz,
-                commandManager.parserFactories
+        ParserScanImpl classScan = new ParserScanImpl(
+                node,
+                ParserLayer.CLASS,
+                ParserScanImpl.layers(
+                        ParserScanImpl.layer(ParserLayer.CLASS, classParsers),
+                        ParserScanImpl.layer(ParserLayer.MANAGER, commandManager.argumentTypeHandlerMap)
+                )
         );
+        ParserFactory.findClassParsers(classScan, clazz, commandManager.parserFactories);
+        classScan.resolveParsers();
 
         // Add command manager argument parsers
         Map<String, ArgumentParser<?>> argumentTypeHandlerMap = new HashMap<>(classParsers);
@@ -402,7 +400,7 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
 
         Map<String, ArgumentParser<?>> methodArgumentTypeHandlerMap = new HashMap<>();
 
-        ParserScan parserScan = new ParserScanImpl(
+        ParserScanImpl parserScan = new ParserScanImpl(
                 context.commandNode,
                 ParserLayer.METHOD,
                 ParserScanImpl.layers(
@@ -417,6 +415,7 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
             ParserFactory.registerParsers(parserScan, targetMethod, false, commandManager.parserFactories);
 
         ParserFactory.registerParsers(parserScan, context.method, false, commandManager.parserFactories);
+        parserScan.resolveParsers();
 
         CollectionHelpers.mergeInto(
                 methodArgumentTypeHandlerMap,

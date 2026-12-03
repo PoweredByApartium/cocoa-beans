@@ -18,7 +18,17 @@ public sealed interface OptionArgument<T> extends NamedArgument permits OptionAr
 
     boolean hasDefaultValue();
 
-    ArgumentParser<T> parser();
+    /**
+     * The parser of the value
+     * @return parser, or null if the option refers to its parser by {@link #parserKeyword()}
+     */
+    @Nullable ArgumentParser<T> parser();
+
+    /**
+     * Keyword of the parser, looked up when the command is registered
+     * @return keyword, or null if the option was given a {@link #parser()}
+     */
+    @Nullable String parserKeyword();
 
     @Nullable Supplier<T> defaultValueSupplier();
     Optional<BadCommandResponse> validate(T value);
@@ -32,7 +42,8 @@ public sealed interface OptionArgument<T> extends NamedArgument permits OptionAr
         private String form;
         private Set<String> forms = Set.of();
         private String usage;
-        private ArgumentParser<T> parser;
+        private @Nullable ArgumentParser<T> parser;
+        private @Nullable String parserKeyword;
         private @Nullable Supplier<T> defaultValueSupplier;
         private @Nullable Requirement requirement;
 
@@ -67,12 +78,19 @@ public sealed interface OptionArgument<T> extends NamedArgument permits OptionAr
 
         public Builder<T> parser(ArgumentParser<T> parser) {
             this.parser = parser;
+            this.parserKeyword = null;
             return this;
         }
 
-        // TODO
+        /**
+         * Use a parser by its keyword, looked up in the method, class and command manager parsers
+         * when the command is registered. The caller promises that the parser produces {@code T}.
+         * @param keyword parser keyword
+         * @return this builder
+         */
         public Builder<T> parser(String keyword) {
-            // TODO
+            this.parserKeyword = keyword;
+            this.parser = null;
             return this;
         }
 
@@ -103,6 +121,7 @@ public sealed interface OptionArgument<T> extends NamedArgument permits OptionAr
                     this.forms,
                     this.usage,
                     this.parser,
+                    this.parserKeyword,
                     this.defaultValueSupplier,
                     this.requirement,
                     this.validationFunction

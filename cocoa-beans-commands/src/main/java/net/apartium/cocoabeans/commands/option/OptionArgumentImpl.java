@@ -22,7 +22,8 @@ import java.util.function.Supplier;
         String form,
         Set<String> forms,
         String usage,
-        ArgumentParser<T> parser,
+        @Nullable ArgumentParser<T> parser,
+        @Nullable String parserKeyword,
         @Nullable Supplier<T> defaultValueSupplier,
         @Nullable Requirement requirement,
         @Nullable Function<T, @Nullable BadCommandResponse> validationFunction
@@ -31,7 +32,8 @@ import java.util.function.Supplier;
     OptionArgumentImpl {
         Ensures.notEmpty(form, "Form cannot be empty");
         Ensures.notEmpty(usage, "Usage cannot be empty");
-        Ensures.notNull(parser, "Parser cannot be null");
+        if (parser == null)
+            Ensures.notEmpty(parserKeyword, "Parser or parser keyword is required");
 
         forms = Set.copyOf(forms);
     }

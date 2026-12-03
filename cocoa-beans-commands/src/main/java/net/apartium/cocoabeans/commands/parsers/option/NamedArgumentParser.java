@@ -7,6 +7,8 @@ import net.apartium.cocoabeans.commands.option.*;
 import net.apartium.cocoabeans.commands.parsers.ArgumentParser;
 import net.apartium.cocoabeans.commands.parsers.EmptyInputCapableParser;
 import net.apartium.cocoabeans.commands.parsers.IncludableParser;
+import net.apartium.cocoabeans.commands.parsers.ResolutionContext;
+import net.apartium.cocoabeans.commands.parsers.ResolvableArgumentParser;
 import net.apartium.cocoabeans.commands.parsers.UnionCappableParser;
 import net.apartium.cocoabeans.commands.parsers.exception.InvalidNamedArgumentResponse;
 import net.apartium.cocoabeans.commands.requirements.Requirement;
@@ -17,7 +19,7 @@ import org.jetbrains.annotations.ApiStatus;
 import java.util.*;
 
 @ApiStatus.AvailableSince("0.0.54")
-public class NamedArgumentParser extends ArgumentParser<NamedArgumentResult> implements UnionCappableParser<NamedArgumentResult>, IncludableParser<NamedArgument>, EmptyInputCapableParser {
+public class NamedArgumentParser extends ArgumentParser<NamedArgumentResult> implements UnionCappableParser<NamedArgumentResult>, IncludableParser<NamedArgument>, EmptyInputCapableParser, ResolvableArgumentParser<NamedArgumentResult> {
 
     public static final String DEFAULT_KEYWORD = "named-argument";
     public static final int DEFAULT_PRIORITY = 0;
@@ -25,8 +27,18 @@ public class NamedArgumentParser extends ArgumentParser<NamedArgumentResult> imp
     private final Set<NamedArgument> namedArguments;
     private final Map<String, NamedArgument> namedArgumentMap = new HashMap<>();
 
+    private final Map<OptionArgument<?>, ArgumentParser<?>> boundParsers;
+    private final boolean resolved;
+
     public NamedArgumentParser(String keyword, int priority, Collection<NamedArgument> namedArguments) {
+        this(keyword, priority, namedArguments, Map.of());
+    }
+
+    private NamedArgumentParser(String keyword, int priority, Collection<NamedArgument> namedArguments, Map<OptionArgument<?>, ArgumentParser<?>> boundParsers) {
         super(keyword, NamedArgumentResult.class, priority, true);
+
+        this.boundParsers = Collections.unmodifiableMap(new IdentityHashMap<>(boundParsers));
+        this.resolved = namedArguments.stream().noneMatch(this::isUnresolved);
 
         this.namedArguments = Set.copyOf(namedArguments);
 
@@ -111,27 +123,76 @@ public class NamedArgumentParser extends ArgumentParser<NamedArgumentResult> imp
 
     @Override
     public ArgumentParser<NamedArgumentResult> include(Collection<NamedArgument> values) {
-        // by identity, so an equal copy reaches the constructor and is rejected instead of being dropped
         Set<NamedArgument> arguments = Collections.newSetFromMap(new IdentityHashMap<>());
         arguments.addAll(this.namedArguments);
         arguments.addAll(values);
 
-        return new NamedArgumentParser(getKeyword(), getPriority(), arguments);
+        return new NamedArgumentParser(getKeyword(), getPriority(), arguments, this.boundParsers);
+    }
+
+    @Override
+    public boolean isResolved() {
+        return resolved;
+    }
+
+    @Override
+    public ArgumentParser<NamedArgumentResult> resolve(ResolutionContext context) {
+        Map<OptionArgument<?>, ArgumentParser<?>> bindings = new IdentityHashMap<>(this.boundParsers);
+
+        for (NamedArgument namedArgument : namedArguments) {
+            if (!isUnresolved(namedArgument))
+                continue;
+
+            OptionArgument<?> option = (OptionArgument<?>) namedArgument;
+            ArgumentParser<?> parser = context.getParserByKeyword(option.parserKeyword());
+            if (parser == null)
+                throw new IllegalArgumentException("No parser with keyword '" + option.parserKeyword() + "' for named argument '" + option.form() + "'");
+
+            bindings.put(option, parser);
+        }
+
+        return new NamedArgumentParser(getKeyword(), getPriority(), namedArguments, bindings);
+    }
+
+    private boolean isUnresolved(NamedArgument namedArgument) {
+        return namedArgument instanceof OptionArgument<?> option
+                && option.parser() == null
+                && !boundParsers.containsKey(option);
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> ArgumentParser<T> parserOf(OptionArgument<T> option) {
+        ArgumentParser<T> parser = option.parser();
+        if (parser != null)
+            return parser;
+
+        ArgumentParser<?> bound = boundParsers.get(option);
+        if (bound == null)
+            throw new IllegalStateException("Parser '" + option.parserKeyword() + "' of named argument '" + option.form() + "' was never resolved");
+
+        return (ArgumentParser<T>) bound;
     }
 
     @Override
     public ArgumentParser<NamedArgumentResult> union(ArgumentParser<?>... parsers) {
         Set<NamedArgument> arguments = Collections.newSetFromMap(new IdentityHashMap<>());
         arguments.addAll(this.namedArguments);
+        Map<OptionArgument<?>, ArgumentParser<?>> bindings = new IdentityHashMap<>(this.boundParsers);
 
         for (ArgumentParser<?> parser : parsers) {
             if (!(parser instanceof NamedArgumentParser namedArgumentParser))
                 throw new IllegalArgumentException("Parser " + parser.getClass().getName() + " is not a named argument parser");
 
             arguments.addAll(namedArgumentParser.namedArguments);
+
+            namedArgumentParser.boundParsers.forEach((option, bound) -> {
+                ArgumentParser<?> old = bindings.put(option, bound);
+                if (old != null && old != bound)
+                    throw new IllegalArgumentException("Named argument '" + option.form() + "' is bound to two different parsers");
+            });
         }
 
-        return new NamedArgumentParser(getKeyword(), getPriority(), arguments);
+        return new NamedArgumentParser(getKeyword(), getPriority(), arguments, bindings);
     }
 
     private final class Reader {
@@ -217,14 +278,14 @@ public class NamedArgumentParser extends ArgumentParser<NamedArgumentResult> imp
             );
 
             if (tryParse) {
-                int newIndex = optionArgument.parser().tryParse(processingContext)
+                int newIndex = parserOf(optionArgument).tryParse(processingContext)
                         .orElseThrow(() -> orElseThrowParseFailure(processingContext, optionArgument));
 
                 add(optionArgument, newIndex, new OptionArgumentValue<>(optionArgument, null, "-tryParse-"), false);
                 return newIndex;
             }
 
-            ParseResult<T> parseResult = optionArgument.parser().parse(processingContext)
+            ParseResult<T> parseResult = parserOf(optionArgument).parse(processingContext)
                     .orElseThrow(() -> orElseThrowParseFailure(processingContext, optionArgument));
 
             T result = parseResult.result();

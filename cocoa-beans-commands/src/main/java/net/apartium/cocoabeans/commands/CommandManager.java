@@ -65,6 +65,9 @@ public abstract class CommandManager {
     }
 
     public void registerArgumentTypeHandler(ArgumentParser<?> argumentTypeHandler) {
+        if (argumentTypeHandler instanceof ResolvableArgumentParser<?> resolvable && !resolvable.isResolved())
+            argumentTypeHandler = resolvable.resolve(argumentTypeHandlerMap::get);
+
         argumentTypeHandlerMap.put(argumentTypeHandler.getKeyword(), argumentTypeHandler);
     }
 

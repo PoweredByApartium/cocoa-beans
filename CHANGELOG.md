@@ -2,6 +2,8 @@
 
 ## 0.0.54
 - [commands] Add named arguments: `NamedArgument`, `FlagArgument` (`-l` / `--loud`) and `OptionArgument<T>` (`-v 10` / `--volume 10`) with `NamedArgument#flag` and `NamedArgument#option()` builder
+- [commands] `OptionArgument` can refer to its parser by keyword, `NamedArgument.option().parser("keyword")`
+- [commands] Add `ResolvableArgumentParser` and `ResolutionContext`, for parsers that are resolved when they are registered
 - [commands] Add `NamedArgumentParser` and `InvalidNamedArgumentResponse`
 - [commands] Read named arguments from `CommandContext#flag`, `CommandContext#option`, `CommandContext#flags` and `CommandContext#options`
 - [commands] Add `@IncludeInParser` and `IncludableParser`, include fields and methods without parameters in a parser by group name, from a class, its super classes or the command manager

@@ -75,4 +75,12 @@ public class ParserScanImpl implements ParserScan {
         layers.computeIfAbsent(currentLayer, k -> new HashMap<>()).put(parser.getKeyword(), parser);
     }
 
+    public void resolveParsers() {
+        layers.get(currentLayer).replaceAll((keyword, parser) ->
+                parser instanceof ResolvableArgumentParser<?> resolvable && !resolvable.isResolved()
+                        ? resolvable.resolve(this::getParserByKeyword)
+                        : parser
+        );
+    }
+
 }
