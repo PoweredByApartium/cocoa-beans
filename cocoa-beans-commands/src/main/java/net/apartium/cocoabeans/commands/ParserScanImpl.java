@@ -16,6 +16,11 @@ public class ParserScanImpl implements ParserScan {
     private final Map<ParserLayer, Map<String, ArgumentParser<?>>> layers;
 
     /**
+     * Which site registered each parser of the current layer during this scan
+     */
+    private final Map<ArgumentParser<?>, ParserSite> sites = new IdentityHashMap<>();
+
+    /**
      * @param node command node
      * @param currentLayer the layer being built, its map must be present in layers and is written to directly
      * @param layers parsers of each layer, read only except for the current layer
@@ -64,15 +69,19 @@ public class ParserScanImpl implements ParserScan {
         for (Map.Entry<ParserLayer, Map<String, ArgumentParser<?>>> entry : layers.entrySet()) {
             ArgumentParser<?> parser = entry.getValue().get(keyword);
             if (parser != null)
-                found.add(new LayeredParser(entry.getKey(), parser));
+                found.add(new LayeredParser(entry.getKey(), parser, entry.getKey() == currentLayer ? sites.get(parser) : null));
         }
 
         return ParserLayers.of(currentLayer, found);
     }
 
     @Override
-    public void register(ArgumentParser<?> parser) {
-        layers.computeIfAbsent(currentLayer, k -> new HashMap<>()).put(parser.getKeyword(), parser);
+    public void register(ArgumentParser<?> parser, ParserSite site) {
+        ArgumentParser<?> replaced = layers.computeIfAbsent(currentLayer, k -> new HashMap<>()).put(parser.getKeyword(), parser);
+
+        sites.remove(replaced);
+        if (site != null)
+            sites.put(parser, site);
     }
 
     public void resolveParsers() {

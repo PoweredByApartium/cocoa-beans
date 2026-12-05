@@ -40,6 +40,7 @@ public class IncludeInParserFactory implements ParserFactory {
         ParserLayers layers = scan.getParsers(includeInParser.value());
 
         ArgumentParser<?> base = layers.current()
+                .filter(current -> includeInParser.inherit() || current.isRegisteredBy(declaringClass))
                 .or(() -> includeInParser.inherit() ? layers.outer().findFirst() : Optional.empty())
                 .map(LayeredParser::parser)
                 .orElseGet(() -> createEmpty(includeInParser, declaringClass));

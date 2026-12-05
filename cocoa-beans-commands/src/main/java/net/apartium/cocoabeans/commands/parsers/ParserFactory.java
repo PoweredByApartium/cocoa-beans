@@ -108,7 +108,7 @@ public interface ParserFactory {
             if (!parseResult.scope().isClass() && limitToClassParsers)
                 continue;
 
-            scan.register(parseResult.parser());
+            scan.register(parseResult.parser(), site);
         }
     }
 

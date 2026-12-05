@@ -22,7 +22,6 @@ import net.apartium.cocoabeans.commands.lexer.UnionArgumentParserToken;
 import net.apartium.cocoabeans.commands.parsers.ArgumentParser;
 import net.apartium.cocoabeans.commands.parsers.ParserFactory;
 import net.apartium.cocoabeans.commands.parsers.ParserLayer;
-import net.apartium.cocoabeans.commands.parsers.ParserScan;
 import net.apartium.cocoabeans.commands.requirements.Requirement;
 import net.apartium.cocoabeans.commands.requirements.RequirementEvaluationContext;
 import net.apartium.cocoabeans.commands.requirements.RequirementFactory;

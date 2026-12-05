@@ -149,4 +149,48 @@ import net.apartium.cocoabeans.commands.parsers.option.NamedArgumentParser;
         }
     }
 
+    @Command("parent")
+    class Parent implements CommandNode {
+
+        static final FlagArgument BASE = NamedArgument.flag("b", "base");
+
+        static final FlagArgument OTHER = NamedArgument.flag("o", "other");
+
+        @IncludeInParser(value = "family-args", parser = NamedArgumentParser.class)
+        static final FlagArgument BASE_FIELD = BASE;
+
+        @IncludeInParser("family-args")
+        static final FlagArgument OTHER_FIELD = OTHER;
+
+        @SubCommand("run <family-args>")
+        public void run(Sender sender, CommandContext context) {
+            sender.sendMessage("base: " + context.flag(BASE));
+            sender.sendMessage("other: " + context.flag(OTHER));
+        }
+    }
+
+    /**
+     * Starts a fresh group instead of the super class one, and reuses one of its forms
+     */
+    @Command("freshchild")
+    class FreshChild extends Parent {
+
+        static final FlagArgument BACKUP = NamedArgument.flag("b", "backup");
+
+        static final FlagArgument EXTRA = NamedArgument.flag("e", "extra");
+
+        @IncludeInParser(value = "family-args", inherit = false)
+        static final FlagArgument BACKUP_FIELD = BACKUP;
+
+        @IncludeInParser(value = "family-args", inherit = false)
+        static final FlagArgument EXTRA_FIELD = EXTRA;
+
+        @Override
+        @SubCommand("run <family-args>")
+        public void run(Sender sender, CommandContext context) {
+            sender.sendMessage("backup: " + context.flag(BACKUP));
+            sender.sendMessage("extra: " + context.flag(EXTRA));
+        }
+    }
+
 }

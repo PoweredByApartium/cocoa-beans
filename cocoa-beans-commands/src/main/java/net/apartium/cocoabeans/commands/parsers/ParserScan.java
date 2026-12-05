@@ -2,6 +2,7 @@ package net.apartium.cocoabeans.commands.parsers;
 
 import net.apartium.cocoabeans.commands.GenericNode;
 import org.jetbrains.annotations.ApiStatus;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One scan of a class or a method for parsers. Mutable: parsers are registered into it as they are found,
@@ -36,7 +37,18 @@ public interface ParserScan {
      * Replaces a parser with the same keyword in the current layer, so the last registration wins.
      * @param parser parser to register
      */
-    void register(ArgumentParser<?> parser);
+    default void register(ArgumentParser<?> parser) {
+        register(parser, null);
+    }
+
+    /**
+     * Register a parser in the current layer right away, and remember which site it came from,
+     * so later elements of the same scan can tell who registered it through {@link LayeredParser#site()}.
+     * Replaces a parser with the same keyword in the current layer, so the last registration wins.
+     * @param parser parser to register
+     * @param site the site the parser was created for, null if there is none
+     */
+    void register(ArgumentParser<?> parser, @Nullable ParserSite site);
 
     /**
      * Find the winning parser by keyword, the one in the narrowest layer

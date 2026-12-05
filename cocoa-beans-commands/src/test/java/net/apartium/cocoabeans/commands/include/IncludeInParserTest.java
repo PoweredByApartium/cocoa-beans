@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class IncludeInParserTest extends CommandTestBase {
 
@@ -64,6 +65,31 @@ class IncludeInParserTest extends CommandTestBase {
         testCommandManager.handle(sender, "fresh", "run -e".split(" "));
 
         assertEquals(List.of("extra: true"), sender.getMessages());
+    }
+
+    @Test
+    void noInheritStartsFreshFromSuperClass() {
+        testCommandManager.addCommand(new IncludeInParserCommand.FreshChild());
+
+        testCommandManager.handle(sender, "freshchild", "run -b -e".split(" "));
+
+        assertEquals(List.of("backup: true", "extra: true"), sender.getMessages());
+
+        sender.getMessages().clear();
+
+        testCommandManager.handle(sender, "freshchild", "run -o".split(" "));
+
+        assertFalse(sender.getMessages().contains("backup: false"), () -> "Got " + sender.getMessages());
+    }
+
+    @Test
+    void superClassGroupIsNotAffectedBySubClass() {
+        testCommandManager.addCommand(new IncludeInParserCommand.FreshChild());
+        testCommandManager.addCommand(new IncludeInParserCommand.Parent());
+
+        testCommandManager.handle(sender, "parent", "run -b -o".split(" "));
+
+        assertEquals(List.of("base: true", "other: true"), sender.getMessages());
     }
 
     @Test
