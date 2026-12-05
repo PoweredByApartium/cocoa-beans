@@ -5,11 +5,11 @@ import net.apartium.cocoabeans.commands.GenericNode;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 
-import java.lang.annotation.Annotation;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
-import java.lang.reflect.GenericDeclaration;
 import java.lang.reflect.Method;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Collections;
@@ -23,19 +23,35 @@ import java.util.Map;
 public class SourceParserFactory implements ParserFactory {
 
     @Override
-    public @NotNull Collection<ParserResult> getArgumentParser(GenericNode node, Annotation annotation, GenericDeclaration obj) {
-        if (!(annotation instanceof SourceParser sourceParser))
+    public @NotNull Collection<ParserResult> getArgumentParser(ParserSite site, ParserScan scan) {
+        if (!(site.annotation() instanceof SourceParser sourceParser))
             return Collections.emptyList();
 
-        if (!(obj instanceof Method method))
+        if (!(site.element() instanceof Method method))
             return Collections.emptyList();
 
-        if (!method.getReturnType().equals(Map.class))
-            throw new RuntimeException("Wrong return type: " + method.getReturnType());
+        Type type = method.getGenericReturnType();
+        if (!(type instanceof ParameterizedType parameterizedType)
+                || !Map.class.equals(parameterizedType.getRawType())
+                || parameterizedType.getActualTypeArguments().length != 2
+                || !String.class.equals(parameterizedType.getActualTypeArguments()[0])
+                || !sourceParser.clazz().equals(parameterizedType.getActualTypeArguments()[1])
+        ) {
+            throw new IllegalArgumentException("""
+                    Invalid return type for %s#%s
+                     Expected:  Map<String, %s>
+                     Actual:    %s
+                    """.formatted(
+                    method.getDeclaringClass().getName(),
+                    method.getName(),
+                    sourceParser.clazz().getSimpleName(),
+                    type
+            ));
+        }
 
         try {
             return List.of(new ParserResult(new SourceParserImpl<>(
-                    node,
+                    scan.node(),
                     sourceParser.keyword(),
                     sourceParser.clazz(),
                     sourceParser.priority(),
