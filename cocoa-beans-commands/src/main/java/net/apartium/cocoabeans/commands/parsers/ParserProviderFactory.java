@@ -73,11 +73,20 @@ public class ParserProviderFactory implements ParserFactory {
             Type type,
             Map<TypeVariable<?>, Type> bindings
     ) {
-        if (type instanceof TypeVariable<?> variable)
-            return resolveCollectionElementType(
-                    bindings.getOrDefault(variable, variable),
-                    bindings
-            );
+        if (type instanceof TypeVariable<?> variable) {
+            Type binding = bindings.get(variable);
+            if (binding != null && !binding.equals(variable))
+                return resolveCollectionElementType(binding, bindings);
+
+            for (Type bound : variable.getBounds()) {
+                Type result = resolveCollectionElementType(bound, bindings);
+
+                if (result != null)
+                    return result;
+            }
+
+            return null;
+        }
 
         Class<?> rawType;
         Map<TypeVariable<?>, Type> resolvedBindings = new HashMap<>(bindings);
