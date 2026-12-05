@@ -72,8 +72,18 @@ public abstract class CommandManager {
     }
 
     public void registerArgumentTypeHandler(Set<ArgumentParser<?>> argumentTypeHandlers) {
+        // Parsers of the set may depend on each other, so all of them have to be known before any of them is resolved.
+        // Resolved on the side, so a set that can't be resolved leaves nothing behind
+        Map<String, ArgumentParser<?>> added = new HashMap<>();
         for (ArgumentParser<?> argumentTypeHandler : argumentTypeHandlers)
-            registerArgumentTypeHandler(argumentTypeHandler);
+            added.put(argumentTypeHandler.getKeyword(), argumentTypeHandler);
+
+        new ParserResolver(added, keyword -> {
+            ArgumentParser<?> parser = added.get(keyword);
+            return parser != null ? parser : argumentTypeHandlerMap.get(keyword);
+        }).resolveAll();
+
+        argumentTypeHandlerMap.putAll(added);
     }
 
     /**

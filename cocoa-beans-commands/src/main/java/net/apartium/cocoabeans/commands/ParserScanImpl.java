@@ -85,11 +85,7 @@ public class ParserScanImpl implements ParserScan {
     }
 
     public void resolveParsers() {
-        layers.get(currentLayer).replaceAll((keyword, parser) ->
-                parser instanceof ResolvableArgumentParser<?> resolvable && !resolvable.isResolved()
-                        ? resolvable.resolve(this::getParserByKeyword)
-                        : parser
-        );
+        new ParserResolver(layers.get(currentLayer), this::getParserByKeyword).resolveAll();
     }
 
 }

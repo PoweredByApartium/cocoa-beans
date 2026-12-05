@@ -112,7 +112,7 @@ public sealed interface OptionArgument<T> extends NamedArgument permits OptionAr
         public OptionArgument<T> build() {
             if (this.valueHint != null)
                 this.usage = defaultValueSupplier != null
-                        ? form + " " + valueHint + "=" + defaultValueSupplier
+                        ? form + " " + valueHint + "=" + defaultValueSupplier.get()
                         : form + " " + valueHint;
 
 
