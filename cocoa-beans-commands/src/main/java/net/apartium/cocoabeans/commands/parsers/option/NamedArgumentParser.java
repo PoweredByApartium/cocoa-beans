@@ -113,7 +113,150 @@ public class NamedArgumentParser extends ArgumentParser<NamedArgumentResult> imp
 
     @Override
     public Optional<TabCompletionResult> tabCompletion(CommandProcessingContext processingContext) {
-        return Optional.empty();
+        List<String> args = processingContext.args();
+        int last = args.size() - 1;
+        int index = processingContext.index();
+
+        if (index > last)
+            return Optional.empty();
+
+        Set<NamedArgument> used = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        while (index < last) {
+            List<NamedArgument> group = lookup(args.get(index));
+            if (group == null)
+                return Optional.empty();
+
+            for (NamedArgument namedArgument : group) {
+                if (!used.add(namedArgument) || !meetsRequirement(processingContext, namedArgument, index))
+                    return Optional.empty();
+            }
+
+            if (!(group.get(0) instanceof OptionArgument<?> option)) {
+                index++;
+                continue;
+            }
+
+            ArgumentParser<?> parser = parserOf(option);
+            CommandProcessingContext valueContext = new IndexedCommandProcessingContext(processingContext, index + 1, true);
+
+            if (index + 1 == last)
+                return valueTabCompletion(parser, valueContext);
+
+            if (parser.isSupportMultipleArguments()) {
+                Optional<TabCompletionResult> result = valueTabCompletion(parser, valueContext);
+                if (result.isPresent())
+                    return result;
+            }
+
+            OptionalInt newIndex = parser.tryParse(valueContext);
+            if (newIndex.isEmpty() || newIndex.getAsInt() > last)
+                return valueTabCompletion(parser, valueContext);
+
+            if (newIndex.getAsInt() <= index)
+                return Optional.empty();
+
+            index = newIndex.getAsInt();
+        }
+
+        Set<String> result = suggestForms(processingContext, args.get(last), used, last);
+        if (result.isEmpty())
+            return Optional.empty();
+
+        return Optional.of(new TabCompletionResult(result, args.size()));
+    }
+
+
+    private Optional<TabCompletionResult> valueTabCompletion(ArgumentParser<?> parser, CommandProcessingContext valueContext) {
+        return parser.tabCompletion(valueContext)
+                .filter(result -> result.newIndex() >= valueContext.args().size());
+    }
+
+    private Set<String> suggestForms(CommandProcessingContext context, String token, Set<NamedArgument> used, int index) {
+        if (!token.isEmpty() && !token.startsWith("-"))
+            return Set.of();
+
+        Set<String> result = new HashSet<>();
+
+        for (Map.Entry<String, NamedArgument> entry : namedArgumentMap.entrySet()) {
+            String candidate = (entry.getKey().length() == 1 ? "-" : "--") + entry.getKey();
+            if (!candidate.startsWith(token))
+                continue;
+
+            if (used.contains(entry.getValue()) || !meetsRequirement(context, entry.getValue(), index))
+                continue;
+
+            result.add(candidate);
+        }
+
+        suggestFlagCluster(context, token, used, index, result);
+        return result;
+    }
+
+    private void suggestFlagCluster(CommandProcessingContext context, String token, Set<NamedArgument> used, int index, Set<String> result) {
+        if (token.startsWith("--"))
+            return;
+
+        List<NamedArgument> cluster = lookup(token);
+        if (cluster == null)
+            return;
+
+        Set<NamedArgument> taken = Collections.newSetFromMap(new IdentityHashMap<>());
+        taken.addAll(used);
+
+        for (NamedArgument namedArgument : cluster) {
+            if (!(namedArgument instanceof FlagArgument) || !taken.add(namedArgument) || !meetsRequirement(context, namedArgument, index))
+                return;
+        }
+
+        result.add(token);
+
+        for (Map.Entry<String, NamedArgument> entry : namedArgumentMap.entrySet()) {
+            if (entry.getKey().length() != 1 || !(entry.getValue() instanceof FlagArgument))
+                continue;
+
+            if (taken.contains(entry.getValue()) || !meetsRequirement(context, entry.getValue(), index))
+                continue;
+
+            result.add(token + entry.getKey());
+        }
+    }
+
+    private List<NamedArgument> lookup(String token) {
+        if (token.length() < 2 || !token.startsWith("-"))
+            return null;
+
+        if (token.startsWith("--")) {
+            NamedArgument namedArgument = namedArgumentMap.get(token.substring(2));
+            return namedArgument == null ? null : List.of(namedArgument);
+        }
+
+        List<NamedArgument> result = new ArrayList<>();
+        for (char c : token.substring(1).toCharArray()) {
+            NamedArgument namedArgument = namedArgumentMap.get(String.valueOf(c));
+            if (namedArgument == null)
+                return null;
+
+            if (namedArgument instanceof OptionArgument<?> && !result.isEmpty())
+                return null;
+
+            result.add(namedArgument);
+        }
+
+        return result;
+    }
+
+    private boolean meetsRequirement(CommandProcessingContext context, NamedArgument namedArgument, int index) {
+        Requirement requirement = namedArgument.requirement();
+        if (requirement == null)
+            return true;
+
+        return requirement.meetsRequirement(new RequirementEvaluationContext(
+                context.sender(),
+                context.label(),
+                context.args().toArray(new String[0]),
+                index
+        )).meetRequirement();
     }
 
     @Override

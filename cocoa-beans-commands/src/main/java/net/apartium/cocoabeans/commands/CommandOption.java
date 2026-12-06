@@ -250,6 +250,11 @@ import java.util.*;
             }
 
             for (Entry<RegisterArgumentParser<?>, CommandBranchProcessor> entry : argumentTypeHandlerMap) {
+                if (entry.key().parser() instanceof EmptyInputCapableParser) {
+                    handleEmptyInputCapableTabCompletion(entry, registeredCommand, commandName, args, sender, index, result);
+                    continue;
+                }
+
                 if (!entry.value().haveAnyRequirementsMeet(sender, commandName, args, index))
                     continue;
 
@@ -305,6 +310,11 @@ import java.util.*;
 
         for (Entry<RegisterArgumentParser<?>, CommandBranchProcessor> entry : argumentTypeHandlerMap) {
             ArgumentParser<?> typeParser = entry.key();
+
+            if (entry.key().parser() instanceof EmptyInputCapableParser) {
+                handleEmptyInputCapableTabCompletion(entry, registeredCommand, commandName, args, sender, index, result);
+                continue;
+            }
 
             if (typeParser.isSupportMultipleArguments()) {
                 Optional<ArgumentParser.TabCompletionResult> tabCompletionResult = typeParser.tabCompletion(new SimpleCommandProcessingContext(
@@ -384,6 +394,35 @@ import java.util.*;
         }
 
         return result;
+    }
+
+    /**
+     * A parser that may consume nothing offers its own completions,
+     * and lets the branch after it complete from wherever the parser stopped
+     */
+    private void handleEmptyInputCapableTabCompletion(Entry<RegisterArgumentParser<?>, CommandBranchProcessor> entry, RegisteredCommand registeredCommand, String commandName, String[] args, Sender sender, int index, Set<TabCompletionEvaluationResult> result) {
+        if (!entry.value().haveAnyRequirementsMeet(sender, commandName, args, index))
+            return;
+
+        entry.key().tabCompletion(new SimpleCommandProcessingContext(sender, commandName, args, index))
+                .filter(completionResult -> completionResult.newIndex() >= args.length)
+                .ifPresent(completionResult -> result.add(new TabCompletionEvaluationResult(
+                        completionResult.result(),
+                        completionResult.priority()
+                )));
+
+        OptionalInt parse = entry.key().tryParse(new SimpleCommandProcessingContext(sender, commandName, args, index));
+        if (parse.isEmpty())
+            return;
+
+        int newIndex = parse.getAsInt();
+        if (newIndex < index)
+            throw new RuntimeException("There is an exception with " + entry.key().parser().getClass().getName() + " return new index that is smaller than current index");
+
+        if (newIndex >= args.length)
+            return;
+
+        result.addAll(entry.value().handleTabCompletion(registeredCommand, commandName, args, sender, newIndex));
     }
 
     private static String combineLabel(String currentLabel, String additionLabel) {
