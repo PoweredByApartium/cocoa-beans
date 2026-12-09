@@ -39,9 +39,9 @@ public sealed interface OptionArgument<T> extends NamedArgument permits OptionAr
 
         }
 
-        private String form;
+        private String form = "";
         private Set<String> forms = Set.of();
-        private String usage;
+        private String usage = "";
         private @Nullable ArgumentParser<T> parser;
         private @Nullable String parserKeyword;
         private @Nullable Supplier<T> defaultValueSupplier;

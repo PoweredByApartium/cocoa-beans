@@ -19,7 +19,7 @@ class NamedArgumentTest extends CommandTestBase {
         super.before();
         testCommandManager.registerArgumentTypeHandler(CommandManager.COMMON_PARSERS);
         testCommandManager.registerArgumentTypeHandler(new Priority.Parser());
-        testCommandManager.addCommand(new NamedArgumentCommandTest());
+        testCommandManager.addCommand(new NamedArgumentCommand());
     }
 
     @Test
@@ -198,7 +198,7 @@ class NamedArgumentTest extends CommandTestBase {
                         "Sound!",
                         "Volume: " + Optional.ofNullable(volume)
                                 .orElseGet(() -> {
-                                    Supplier<Integer> supplier = NamedArgumentCommandTest.VOLUME.defaultValueSupplier();
+                                    Supplier<Integer> supplier = NamedArgumentCommand.VOLUME.defaultValueSupplier();
                                     if (supplier == null)
                                         return null;
 

@@ -13,7 +13,7 @@ import net.apartium.cocoabeans.commands.parsers.exception.NoSuchElementInMapResp
 import net.apartium.cocoabeans.commands.parsers.option.NamedArgumentParser;
 
 @Command("named")
-/* package-private */ class NamedArgumentCommandTest implements CommandNode {
+/* package-private */ class NamedArgumentCommand implements CommandNode {
 
     @IncludeInParser(
             value = "sound-args",

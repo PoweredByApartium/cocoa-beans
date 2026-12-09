@@ -17,7 +17,7 @@ class NamedArgumentTabCompletionTest extends CommandTestBase {
         super.before();
         testCommandManager.registerArgumentTypeHandler(CommandManager.COMMON_PARSERS);
         testCommandManager.registerArgumentTypeHandler(new Priority.Parser());
-        testCommandManager.addCommand(new NamedArgumentCommandTest());
+        testCommandManager.addCommand(new NamedArgumentCommand());
     }
 
     @Test
