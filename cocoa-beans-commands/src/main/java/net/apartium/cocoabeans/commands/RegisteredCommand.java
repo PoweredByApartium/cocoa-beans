@@ -18,8 +18,10 @@ import net.apartium.cocoabeans.commands.exception.UnknownTokenException;
 import net.apartium.cocoabeans.commands.lexer.ArgumentParserToken;
 import net.apartium.cocoabeans.commands.lexer.CommandToken;
 import net.apartium.cocoabeans.commands.lexer.KeywordToken;
+import net.apartium.cocoabeans.commands.lexer.UnionArgumentParserToken;
 import net.apartium.cocoabeans.commands.parsers.ArgumentParser;
 import net.apartium.cocoabeans.commands.parsers.ParserFactory;
+import net.apartium.cocoabeans.commands.parsers.ParserLayer;
 import net.apartium.cocoabeans.commands.requirements.Requirement;
 import net.apartium.cocoabeans.commands.requirements.RequirementEvaluationContext;
 import net.apartium.cocoabeans.commands.requirements.RequirementFactory;
@@ -100,16 +102,23 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
                         RequirementFactory.createRequirementSet(node, fallbackHandle.getAnnotations(), commandManager.requirementFactories, commandManager.getExternalRequirementFactories())
                 ))
         );
-        Map<String, ArgumentParser<?>> argumentTypeHandlerMap = new HashMap<>();
+        Map<String, ArgumentParser<?>> classParsers = new HashMap<>();
         MethodHandles.Lookup publicLookup = MethodHandles.publicLookup();
 
         // Add class parsers & class parsers
-        CollectionHelpers.mergeInto(
-                argumentTypeHandlerMap,
-                ParserFactory.findClassParsers(node, clazz, commandManager.parserFactories)
+        ParserScanImpl classScan = new ParserScanImpl(
+                node,
+                ParserLayer.CLASS,
+                ParserScanImpl.layers(
+                        ParserScanImpl.layer(ParserLayer.CLASS, classParsers),
+                        ParserScanImpl.layer(ParserLayer.MANAGER, commandManager.argumentTypeHandlerMap)
+                )
         );
+        ParserFactory.findClassParsers(classScan, clazz, commandManager.parserFactories);
+        classScan.resolveParsers();
 
         // Add command manager argument parsers
+        Map<String, ArgumentParser<?>> argumentTypeHandlerMap = new HashMap<>(classParsers);
         CollectionHelpers.mergeInto(
                 argumentTypeHandlerMap,
                 commandManager.argumentTypeHandlerMap
@@ -133,6 +142,7 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
                                     clazz,
                                     node,
                                     commandOption,
+                                    classParsers,
                                     argumentTypeHandlerMap,
                                     requirementSet
                             ),
@@ -164,6 +174,7 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
                                     clazz,
                                     node,
                                     commandOption,
+                                    classParsers,
                                     argumentTypeHandlerMap,
                                     requirementSet
                             ),
@@ -252,6 +263,19 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
                     continue;
                 }
 
+                if (token instanceof UnionArgumentParserToken unionArgumentParserToken) {
+                    currentOption = createArgumentOption(
+                            currentOption,
+                            unionArgumentParserToken,
+                            commandManager.argumentTypeHandlerMap,
+                            resolveRequirementsForBranch(i, methodRequirements),
+                            parsersResult,
+                            classRequirementsResult,
+                            fallbackParser
+                    );
+                    continue;
+                }
+
                 throw new UnknownTokenException(token);
             }
         }
@@ -319,7 +343,7 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
         SubCommand[] superSubCommands = targetMethod.getAnnotationsByType(SubCommand.class);
 
         for (SubCommand subCommand : superSubCommands) {
-            parseSubCommand(new ParserSubCommandContext(context.method, subCommand, context.clazz, context.commandNode, context.commandOption, context.argumentTypeHandlerMap, context.requirementSet), publicLookup, new ArrayList<>(), new ArrayList<>(classRequirementsResult), dirtyCommands);
+            parseSubCommand(new ParserSubCommandContext(context.method, subCommand, context.clazz, context.commandNode, context.commandOption, context.classParsers, context.argumentTypeHandlerMap, context.requirementSet), publicLookup, new ArrayList<>(), new ArrayList<>(classRequirementsResult), dirtyCommands);
         }
 
         exceptionHandle = targetMethod.getAnnotation(ExceptionHandle.class);
@@ -373,14 +397,24 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
             throw new IllegalAccessException("Static method " + context.clazz.getName() + "#" + context.method.getName() + " is not supported");
 
 
-        Map<String, ArgumentParser<?>> methodArgumentTypeHandlerMap = new HashMap<>(ParserFactory.getArgumentParsers(context.commandNode, context.method.getAnnotations(), context.method, false, commandManager.parserFactories));
+        Map<String, ArgumentParser<?>> methodArgumentTypeHandlerMap = new HashMap<>();
 
-        for (Method targetMethod : MethodUtils.getMethodsFromSuperClassAndInterface(context.method)) {
-            CollectionHelpers.mergeInto(
-                    methodArgumentTypeHandlerMap,
-                    ParserFactory.getArgumentParsers(context.commandNode, targetMethod.getAnnotations(), targetMethod, false, commandManager.parserFactories)
-            );
-        }
+        ParserScanImpl parserScan = new ParserScanImpl(
+                context.commandNode,
+                ParserLayer.METHOD,
+                ParserScanImpl.layers(
+                        ParserScanImpl.layer(ParserLayer.METHOD, methodArgumentTypeHandlerMap),
+                        ParserScanImpl.layer(ParserLayer.CLASS, context.classParsers),
+                        ParserScanImpl.layer(ParserLayer.MANAGER, commandManager.argumentTypeHandlerMap)
+                )
+        );
+
+        // Super methods first, the method itself lasts, so it takes precedence (last registration wins)
+        for (Method targetMethod : MethodUtils.getMethodsFromSuperClassAndInterface(context.method))
+            ParserFactory.registerParsers(parserScan, targetMethod, false, commandManager.parserFactories);
+
+        ParserFactory.registerParsers(parserScan, context.method, false, commandManager.parserFactories);
+        parserScan.resolveParsers();
 
         CollectionHelpers.mergeInto(
                 methodArgumentTypeHandlerMap,
@@ -432,6 +466,11 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
             if (token instanceof ArgumentParserToken argumentParserToken) {
                 currentCommandOption = createArgumentOption(currentCommandOption, argumentParserToken, methodArgumentTypeHandlerMap, requirements, parsersResult, requirementsResult, null);
                 dirtyCommands.computeIfAbsent(currentCommandOption, key -> new HashSet<>()).add(context.method);
+                continue;
+            }
+
+            if (token instanceof UnionArgumentParserToken unionArgumentParserToken) {
+                currentCommandOption = createArgumentOption(currentCommandOption, unionArgumentParserToken, methodArgumentTypeHandlerMap, requirements, parsersResult, requirementsResult, null);
                 continue;
             }
 
@@ -507,6 +546,37 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
         return createCommandOption(requirements, branchProcessor, requirementsResult);
     }
 
+    private CommandOption createArgumentOption(CommandOption currentCommandOption, UnionArgumentParserToken unionArgumentParserToken, Map<String, ArgumentParser<?>> parserMap, RequirementSet requirements, List<RegisterArgumentParser<?>> parsersResult, List<Requirement> requirementsResult, ArgumentParser<?> fallbackParser) {
+        RegisterArgumentParser<?> parser;
+        Exception exception = null;
+        try {
+            parser = unionArgumentParserToken.getParser(parserMap);
+        } catch (Exception e) {
+            exception = e;
+            parser = null;
+        }
+
+        if (parser == null && fallbackParser != null) {
+            commandManager.getLogger().warning("Parser not found for: [" + String.join(", ", unionArgumentParserToken.getParserNames()) + "] using fallback parser: " + fallbackParser.getClass().getSimpleName());
+            parser = new RegisterArgumentParser<>(
+                    fallbackParser,
+                    unionArgumentParserToken.optionalNotMatch(),
+                    unionArgumentParserToken.isOptional(),
+                    unionArgumentParserToken.getParameterName()
+                            .orElse(null)
+            );
+        }
+
+        if (parser == null) {
+            if (exception != null)
+                throw new RuntimeException(exception);
+
+            throw new IllegalArgumentException("Parser not found & no fallback: [" + String.join(", ", unionArgumentParserToken.getParserNames()) + "]");
+        }
+
+        return createArgumentOption(currentCommandOption, parser, requirements, parsersResult, requirementsResult);
+    }
+
     private CommandOption createArgumentOption(CommandOption currentCommandOption, ArgumentParserToken argumentParserToken, Map<String, ArgumentParser<?>> parserMap, RequirementSet requirements, List<RegisterArgumentParser<?>> parsersResult, List<Requirement> requirementsResult, ArgumentParser<?> fallbackParser) {
         RegisterArgumentParser<?> parser;
         try {
@@ -529,13 +599,18 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
         if (parser == null)
             throw new IllegalArgumentException("Parser not found & no fallback: " + argumentParserToken.getParserName());
 
-        RegisterArgumentParser<?> finalParser = parser;
+        return createArgumentOption(currentCommandOption, parser, requirements, parsersResult, requirementsResult);
+    }
+
+    private CommandOption createArgumentOption(CommandOption currentCommandOption, RegisterArgumentParser<?> parser, RequirementSet requirements, List<RegisterArgumentParser<?>> parsersResult, List<Requirement> requirementsResult) {
         Entry<RegisterArgumentParser<?>, CommandBranchProcessor> entryArgument = currentCommandOption.getArgumentTypeHandlerMap().stream()
-                .filter(entry -> entry.key().equals(finalParser))
+                .filter(entry -> entry.key().equals(parser))
                 .findAny()
                 .orElse(null);
 
-        CommandBranchProcessor commandBranchProcessor = entryArgument == null ? null : entryArgument.value();
+        CommandBranchProcessor commandBranchProcessor = entryArgument == null
+                ? null
+                : entryArgument.value();
 
         if (commandBranchProcessor == null) {
             commandBranchProcessor = new CommandBranchProcessor(commandManager);
@@ -553,7 +628,7 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
 
         if (parser.isOptional()) {
             CommandBranchProcessor branchProcessor = currentCommandOption.getOptionalArgumentTypeHandlerMap().stream()
-                    .filter(entry -> entry.key().equals(finalParser))
+                    .filter(entry -> entry.key().equals(parser))
                     .findAny()
                     .map(Entry::value)
                     .orElse(null);
@@ -619,6 +694,7 @@ import static net.apartium.cocoabeans.commands.RegisteredVariant.REGISTERED_VARI
             Class<?> clazz,
             CommandNode commandNode,
             CommandOption commandOption,
+            Map<String, ArgumentParser<?>> classParsers,
             Map<String, ArgumentParser<?>> argumentTypeHandlerMap,
             RequirementSet requirementSet
     ) {

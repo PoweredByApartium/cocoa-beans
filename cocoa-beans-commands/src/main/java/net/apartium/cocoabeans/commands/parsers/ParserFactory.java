@@ -1,17 +1,19 @@
 package net.apartium.cocoabeans.commands.parsers;
 
-import net.apartium.cocoabeans.CollectionHelpers;
-import net.apartium.cocoabeans.commands.GenericNode;
 import net.apartium.cocoabeans.reflect.ClassUtils;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 
 import java.lang.annotation.Annotation;
-import java.lang.reflect.GenericDeclaration;
+import java.lang.reflect.AnnotatedElement;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -24,68 +26,75 @@ import java.util.Map;
 public interface ParserFactory {
 
     /**
-     * Get argument parsers from a class
-     * @param node command node
+     * Scan a class and register its parsers into the scan current layer.
+     * Parsers are registered as soon as they are found, so factories can see what was registered before them
+     * through {@link ParserScan#getParsers(String)}.
+     * <p>
+     * The scan goes from the lowest to the highest precedence, the last registration wins:
+     * interfaces, then super classes, then the class itself; and for each of them its annotations, then its methods, then its fields.
+     * @param scan parser scan
      * @param clazz target class
      * @param parserFactories parser factories for caching
-     * @return argument parsers
      */
     @ApiStatus.AvailableSince("0.0.37")
-    static Map<String, ArgumentParser<?>> findClassParsers(GenericNode node, Class<?> clazz, Map<Class<? extends ParserFactory>, ParserFactory> parserFactories) {
-        Map<String, ArgumentParser<?>> result = new HashMap<>();
+    static void findClassParsers(ParserScan scan, Class<?> clazz, Map<Class<? extends ParserFactory>, ParserFactory> parserFactories) {
+        List<Class<?>> classes = new ArrayList<>(ClassUtils.getSuperClassAndInterfaces(clazz));
+        Collections.reverse(classes);
 
-        for (Class<?> c : ClassUtils.getSuperClassAndInterfaces(clazz)) {
-            CollectionHelpers.mergeInto(
-                    result,
-                    getArgumentParsers(node, c.getAnnotations(), c, true, parserFactories)
-            );
+        for (Class<?> c : classes) {
+            registerParsers(scan, c, true, parserFactories);
 
             for (Method method : c.getMethods()) {
                 try {
-                    result.putAll(ParserFactory.getArgumentParsers(node, method.getAnnotations(), clazz.getMethod(method.getName(), method.getParameterTypes()), true, parserFactories));
+                    Method target = clazz.getMethod(method.getName(), method.getParameterTypes());
+                    for (Annotation annotation : method.getAnnotations())
+                        registerAnnotationParsers(scan, new ParserSite(target, annotation), true, parserFactories);
                 } catch (NoSuchMethodException ignored) {
                     // ignored
                 }
             }
+
+            for (Method method : c.getDeclaredMethods()) {
+                if (Modifier.isPublic(method.getModifiers()) || method.isSynthetic())
+                    continue;
+
+                registerParsers(scan, method, true, parserFactories);
+            }
+
+            for (Field field : c.getDeclaredFields())
+                registerParsers(scan, field, true, parserFactories);
         }
-
-        return result;
     }
 
     /**
-     * Get argument parsers from an array of annotations
-     * @param node command node
-     * @param annotations annotations
-     * @param obj the class / method
+     * Register the parsers of every annotation on an element into the scan current layer,
+     * a later annotation replaces an earlier one with the same keyword
+     * @param scan parser scan
+     * @param element annotated element, class, method, field
      * @param limitToClassParsers limit to class parsers only
      * @param parserFactories parser factories for caching
-     * @return argument parsers
      */
-    @ApiStatus.AvailableSince("0.0.37")
-    static Map<String, ArgumentParser<?>> getArgumentParsers(GenericNode node, Annotation[] annotations, GenericDeclaration obj, boolean limitToClassParsers, Map<Class<? extends ParserFactory>, ParserFactory> parserFactories) {
-        Map<String, ArgumentParser<?>> result = new HashMap<>();
-
-        for (Annotation annotation : annotations)
-            result.putAll(getArgumentParsers(node, annotation, obj, limitToClassParsers, parserFactories));
-
-        return result;
+    @ApiStatus.AvailableSince("0.0.54")
+    static void registerParsers(ParserScan scan, AnnotatedElement element, boolean limitToClassParsers, Map<Class<? extends ParserFactory>, ParserFactory> parserFactories) {
+        for (Annotation annotation : element.getAnnotations())
+            registerAnnotationParsers(scan, new ParserSite(element, annotation), limitToClassParsers, parserFactories);
     }
 
     /**
-     * Get argument parsers from an annotation
-     * @param node command node
-     * @param annotation annotation
-     * @param obj the class / method
+     * Register the parsers of one annotation into the scan current layer
+     * @param scan parser scan
+     * @param site the annotation and the element it is on
      * @param limitToClassParsers limit to class parsers only
      * @param parserFactories parser factories for caching
-     * @return argument parsers
      */
-    @ApiStatus.AvailableSince("0.0.37")
-    static Map<String, ArgumentParser<?>> getArgumentParsers(GenericNode node, Annotation annotation, GenericDeclaration obj, boolean limitToClassParsers, Map<Class<? extends ParserFactory>, ParserFactory> parserFactories) {
+    @ApiStatus.AvailableSince("0.0.54")
+    static void registerAnnotationParsers(ParserScan scan, ParserSite site, boolean limitToClassParsers, Map<Class<? extends ParserFactory>, ParserFactory> parserFactories) {
+        Annotation annotation = site.annotation();
+
         Class<? extends ParserFactory> parserFactoryClass = ParserFactory.getParserFactoryClass(annotation);
 
         if (parserFactoryClass == null)
-            return Map.of();
+            return;
 
         ParserFactory parserFactory = parserFactories.computeIfAbsent(
                 parserFactoryClass,
@@ -93,23 +102,14 @@ public interface ParserFactory {
         );
 
         if (parserFactory == null)
-            return Map.of();
+            return;
 
-        Collection<ParserFactory.ParserResult> parserResults = parserFactory.getArgumentParser(node, annotation, obj);
-
-        if (parserResults.isEmpty())
-            return Map.of();
-
-        Map<String, ArgumentParser<?>> result = new HashMap<>();
-
-        for (ParserFactory.ParserResult parseResult : parserResults) {
+        for (ParserFactory.ParserResult parseResult : parserFactory.getArgumentParser(site, scan)) {
             if (!parseResult.scope().isClass() && limitToClassParsers)
                 continue;
 
-            result.put(parseResult.parser().getKeyword(), parseResult.parser());
+            scan.register(parseResult.parser(), site);
         }
-
-        return result;
     }
 
     /**
@@ -150,13 +150,13 @@ public interface ParserFactory {
 
     /**
      * Construct argument parsers for the given annotation
-     * @param node The node of the command / compound parser
-     * @param annotation The annotation to construct the argument parser for
-     * @param obj The annotated element, either a method or a class
+     * @param site the annotation and the element it is on: class, method, field
+     * @param scan the scan in progress, gives the node and what other parsers exist in each layer
      * @return A collection of argument parsers to be registered to the scope
      */
     @NotNull
-    Collection<ParserResult> getArgumentParser(GenericNode node, Annotation annotation, GenericDeclaration obj);
+    @ApiStatus.AvailableSince("0.0.54")
+    Collection<ParserResult> getArgumentParser(ParserSite site, ParserScan scan);
 
     /**
      * Represents a parser to be registered

@@ -12,6 +12,7 @@ package net.apartium.cocoabeans.commands;
 
 import net.apartium.cocoabeans.commands.exception.InvalidUsageResponse;
 import net.apartium.cocoabeans.commands.parsers.ArgumentParser;
+import net.apartium.cocoabeans.commands.parsers.EmptyInputCapableParser;
 import net.apartium.cocoabeans.commands.requirements.Requirement;
 import net.apartium.cocoabeans.commands.requirements.RequirementEvaluationContext;
 import net.apartium.cocoabeans.structs.Entry;
@@ -35,10 +36,10 @@ import java.util.*;
         this.commandManager = commandManager;
     }
 
-    public CommandContext handle(RegisteredCommand registeredCommand, String commandName, String[] args, Sender sender, int index) {
+    CommandContextImpl handle(RegisteredCommand registeredCommand, String commandName, String[] args, Sender sender, int index) {
         if (args.length == 0 && index == 0) {
             if (!registeredVariants.isEmpty() && argumentTypeOptionalHandlerMap.isEmpty())
-                return new CommandContext(
+                return new CommandContextImpl(
                     sender,
                     commandInfo,
                     this,
@@ -56,14 +57,13 @@ import java.util.*;
             return handleOptional(registeredCommand, commandName, args, sender, index);
 
 
-        CommandContext commandError = null;
+        CommandContextImpl commandError = null;
         CommandBranchProcessor commandBranchProcessor = keywordMap.get(args[index]);
         if (commandBranchProcessor == null)
             commandBranchProcessor = keywordIgnoreCaseMap.get(args[index].toLowerCase());
 
         if (commandBranchProcessor != null) {
-            CommandContext result;
-            result = commandBranchProcessor.handle(
+            CommandContextImpl result = commandBranchProcessor.handle(
                     registeredCommand,
                     commandName,
                     args,
@@ -90,13 +90,13 @@ import java.util.*;
                     if (context.getReport() == null)
                         continue;
 
-                    if (commandError == null || commandError.error().getDepth() < context.getReport().getDepth())
-                        commandError = new CommandContext(sender, null, null, context.getReport(), args, commandName, new HashMap<>());
+                    if (commandError == null || commandError.error().get().getDepth() < context.getReport().getDepth())
+                        commandError = new CommandContextImpl(sender, null, null, context.getReport(), args, commandName, new HashMap<>());
 
                     continue;
                 }
 
-                CommandContext result;
+                CommandContextImpl result;
 
                 result = entry.value().handle(
                         registeredCommand,
@@ -110,7 +110,7 @@ import java.util.*;
                     continue;
 
                 if (result.hasError()) {
-                    if (commandError == null || commandError.error().getDepth() < result.error().getDepth())
+                    if (commandError == null || commandError.error().get().getDepth() < result.error().get().getDepth())
                         commandError = result;
                     continue;
                 }
@@ -124,10 +124,12 @@ import java.util.*;
 
             int newIndex = parse.get().newIndex();
 
-            if (newIndex <= index)
-                throw new RuntimeException("There is an exception with " + typeParser.getClass().getName() + " return new index that isn't bigger than current index");
+            if (newIndex <= index) {
+                if (newIndex != index || !(typeParser instanceof EmptyInputCapableParser))
+                    throw new RuntimeException("There is an exception with " + typeParser.getClass().getName() + " return new index that is smaller than current index");
+            }
 
-            CommandContext result = entry.value().handle(
+            CommandContextImpl result = entry.value().handle(
                     registeredCommand,
                     commandName,
                     args,
@@ -139,7 +141,7 @@ import java.util.*;
                 continue;
 
             if (result.hasError()) {
-                if (commandError == null || commandError.error().getDepth() < result.error().getDepth())
+                if (commandError == null || commandError.error().get().getDepth() < result.error().get().getDepth())
                     commandError = result;
 
                 continue;
@@ -156,7 +158,7 @@ import java.util.*;
             return commandError;
 
         // return invalid usage
-        return new CommandContext(
+        return new CommandContextImpl(
                 sender,
                 null,
                 null,
@@ -168,11 +170,11 @@ import java.util.*;
     }
 
     @Nullable
-    /* package-private */ CommandContext handleOptional(RegisteredCommand registeredCommand, String commandName, String[] args, Sender sender, int index) {
-        CommandContext error = null;
+    /* package-private */ CommandContextImpl handleOptional(RegisteredCommand registeredCommand, String commandName, String[] args, Sender sender, int index) {
+        CommandContextImpl error = null;
 
         for (var entry : argumentTypeOptionalHandlerMap) {
-            CommandContext result = entry.value().handle(
+            CommandContextImpl result = entry.value().handle(
                     registeredCommand,
                     commandName,
                     args,
@@ -183,7 +185,7 @@ import java.util.*;
 
             if (result == null) {
                 if (!registeredVariants.isEmpty())
-                    return new CommandContext(
+                    return new CommandContextImpl(
                             sender,
                             commandInfo,
                             this,
@@ -197,7 +199,7 @@ import java.util.*;
             }
 
             if (result.hasError()) {
-                if (error == null || error.error().getDepth() < result.error().getDepth())
+                if (error == null || error.error().get().getDepth() < result.error().get().getDepth())
                     error = result;
 
                 continue;
@@ -248,6 +250,11 @@ import java.util.*;
             }
 
             for (Entry<RegisterArgumentParser<?>, CommandBranchProcessor> entry : argumentTypeHandlerMap) {
+                if (entry.key().parser() instanceof EmptyInputCapableParser) {
+                    handleEmptyInputCapableTabCompletion(entry, registeredCommand, commandName, args, sender, index, result);
+                    continue;
+                }
+
                 if (!entry.value().haveAnyRequirementsMeet(sender, commandName, args, index))
                     continue;
 
@@ -303,6 +310,11 @@ import java.util.*;
 
         for (Entry<RegisterArgumentParser<?>, CommandBranchProcessor> entry : argumentTypeHandlerMap) {
             ArgumentParser<?> typeParser = entry.key();
+
+            if (entry.key().parser() instanceof EmptyInputCapableParser) {
+                handleEmptyInputCapableTabCompletion(entry, registeredCommand, commandName, args, sender, index, result);
+                continue;
+            }
 
             if (typeParser.isSupportMultipleArguments()) {
                 Optional<ArgumentParser.TabCompletionResult> tabCompletionResult = typeParser.tabCompletion(new SimpleCommandProcessingContext(
@@ -382,6 +394,35 @@ import java.util.*;
         }
 
         return result;
+    }
+
+    /**
+     * A parser that may consume nothing offers its own completions,
+     * and lets the branch after it complete from wherever the parser stopped
+     */
+    private void handleEmptyInputCapableTabCompletion(Entry<RegisterArgumentParser<?>, CommandBranchProcessor> entry, RegisteredCommand registeredCommand, String commandName, String[] args, Sender sender, int index, Set<TabCompletionEvaluationResult> result) {
+        if (!entry.value().haveAnyRequirementsMeet(sender, commandName, args, index))
+            return;
+
+        entry.key().tabCompletion(new SimpleCommandProcessingContext(sender, commandName, args, index))
+                .filter(completionResult -> completionResult.newIndex() >= args.length)
+                .ifPresent(completionResult -> result.add(new TabCompletionEvaluationResult(
+                        completionResult.result(),
+                        completionResult.priority()
+                )));
+
+        OptionalInt parse = entry.key().tryParse(new SimpleCommandProcessingContext(sender, commandName, args, index));
+        if (parse.isEmpty())
+            return;
+
+        int newIndex = parse.getAsInt();
+        if (newIndex < index)
+            throw new RuntimeException("There is an exception with " + entry.key().parser().getClass().getName() + " return new index that is smaller than current index");
+
+        if (newIndex >= args.length)
+            return;
+
+        result.addAll(entry.value().handleTabCompletion(registeredCommand, commandName, args, sender, newIndex));
     }
 
     private static String combineLabel(String currentLabel, String additionLabel) {

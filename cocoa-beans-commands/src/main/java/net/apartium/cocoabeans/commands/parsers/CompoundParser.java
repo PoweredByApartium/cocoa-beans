@@ -35,6 +35,8 @@ public class CompoundParser<T> extends ArgumentParser<T> implements GenericNode 
     private final ArgumentMapper argumentMapper;
     private final CommandLexer commandLexer;
 
+    private boolean initialized;
+
 
     /**
      * Constructs a new parser
@@ -60,6 +62,20 @@ public class CompoundParser<T> extends ArgumentParser<T> implements GenericNode 
      */
     @ApiStatus.AvailableSince("0.0.38")
     protected CompoundParser(String keyword, Class<T> clazz, int priority, EvaluationContext evaluationContext) {
+        this(keyword, clazz, priority, evaluationContext, true);
+    }
+
+    /**
+     * Constructs a new parser
+     *
+     * @param keyword keyword of the parser
+     * @param clazz output class
+     * @param priority priority
+     * @param evaluationContext evaluation context
+     * @param initializeBranches whether to initialize the branches or not, it depends if you used resolvable parsers
+     */
+    @ApiStatus.AvailableSince("0.0.54")
+    protected CompoundParser(String keyword, Class<T> clazz, int priority, EvaluationContext evaluationContext, boolean initializeBranches) {
         super(keyword, clazz, priority);
 
         this.argumentMapper = evaluationContext.mapper();
@@ -69,28 +85,38 @@ public class CompoundParser<T> extends ArgumentParser<T> implements GenericNode 
 
         this.externalRequirementFactories = evaluationContext.externalRequirementFactories();
 
-        try {
-            createBranch();
-        } catch (IllegalAccessException e) {
-            throw new RuntimeException("Failed to create branch", e);
-        }
+        this.initialized = false;
 
-        // clear cache
-        this.requirementFactories.clear();
-        this.parserFactories.clear();
-        this.argumentRequirementFactories.clear();
+        if (initializeBranches) {
+            try {
+                createBranch();
+            } catch (IllegalAccessException e) {
+                throw new RuntimeException("Failed to create branch", e);
+            }
+        }
     }
 
-    private void createBranch() throws IllegalAccessException {
+
+    protected void createBranch() throws IllegalAccessException {
+        if (this.initialized)
+            return;
+
+        this.initialized = true;
+
         RequirementSet requirementsResult = RequirementFactory.createRequirementSet(this, this.getClass().getAnnotations(), requirementFactories, externalRequirementFactories);
         Map<String, ArgumentParser<?>> argumentParser = new HashMap<>();
 
         MethodHandles.Lookup lookup = MethodHandles.publicLookup();
 
-        CollectionHelpers.mergeInto(
-                argumentParser,
-                ParserFactory.findClassParsers(this, this.getClass(), parserFactories)
+        ParserScanImpl classScan = new ParserScanImpl(
+                this,
+                ParserLayer.CLASS,
+                ParserScanImpl.layers(
+                        ParserScanImpl.layer(ParserLayer.CLASS, argumentParser)
+                )
         );
+        ParserFactory.findClassParsers(classScan, this.getClass(), parserFactories);
+        classScan.resolveParsers();
 
         for (Method method : this.getClass().getMethods()) {
             ParserVariant[] parserVariants = method.getAnnotationsByType(ParserVariant.class);
@@ -102,8 +128,20 @@ public class CompoundParser<T> extends ArgumentParser<T> implements GenericNode 
                     requirementsResult
             );
 
+            Map<String, ArgumentParser<?>> methodParsers = new HashMap<>();
+            ParserScanImpl methodScan = new ParserScanImpl(
+                    this,
+                    ParserLayer.METHOD,
+                    ParserScanImpl.layers(
+                            ParserScanImpl.layer(ParserLayer.METHOD, methodParsers),
+                            ParserScanImpl.layer(ParserLayer.CLASS, argumentParser)
+                    )
+            );
+            ParserFactory.registerParsers(methodScan, method, false, parserFactories);
+            methodScan.resolveParsers();
+
             Map<String, ArgumentParser<?>> methodArgumentTypeHandlerMap = new HashMap<>(argumentParser);
-            methodArgumentTypeHandlerMap.putAll(ParserFactory.getArgumentParsers(this, method.getAnnotations(), method, false, parserFactories));
+            methodArgumentTypeHandlerMap.putAll(methodParsers);
 
             RegisteredVariant.Parameter[] parameters = RegisteredVariant.Parameter.of(this, method.getParameters(), argumentRequirementFactories);
 
@@ -113,6 +151,11 @@ public class CompoundParser<T> extends ArgumentParser<T> implements GenericNode 
                 handleParserVariants(unreflect, parserVariant, methodRequirements, methodArgumentTypeHandlerMap, parameters, new ArrayList<>(), new ArrayList<>(methodRequirements));
             }
         }
+
+        // clear cache
+        this.requirementFactories.clear();
+        this.parserFactories.clear();
+        this.argumentRequirementFactories.clear();
     }
 
     private void handleParserVariants(MethodHandle method, ParserVariant parserVariant, RequirementSet requirementSet, Map<String, ArgumentParser<?>> argumentParserMap, RegisteredVariant.Parameter[] parameters, List<RegisterArgumentParser<?>> parsersResult, List<Requirement> requirementsResult) {

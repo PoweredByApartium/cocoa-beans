@@ -65,12 +65,25 @@ public abstract class CommandManager {
     }
 
     public void registerArgumentTypeHandler(ArgumentParser<?> argumentTypeHandler) {
+        if (argumentTypeHandler instanceof ResolvableArgumentParser<?> resolvable && !resolvable.isResolved())
+            argumentTypeHandler = resolvable.resolve(argumentTypeHandlerMap::get);
+
         argumentTypeHandlerMap.put(argumentTypeHandler.getKeyword(), argumentTypeHandler);
     }
 
     public void registerArgumentTypeHandler(Set<ArgumentParser<?>> argumentTypeHandlers) {
+        // Parsers of the set may depend on each other, so all of them have to be known before any of them is resolved.
+        // Resolved on the side, so a set that can't be resolved leaves nothing behind
+        Map<String, ArgumentParser<?>> added = new HashMap<>();
         for (ArgumentParser<?> argumentTypeHandler : argumentTypeHandlers)
-            registerArgumentTypeHandler(argumentTypeHandler);
+            added.put(argumentTypeHandler.getKeyword(), argumentTypeHandler);
+
+        new ParserResolver(added, keyword -> {
+            ArgumentParser<?> parser = added.get(keyword);
+            return parser != null ? parser : argumentTypeHandlerMap.get(keyword);
+        }).resolveAll();
+
+        argumentTypeHandlerMap.putAll(added);
     }
 
     /**
@@ -121,7 +134,7 @@ public abstract class CommandManager {
         if (registeredCommand == null)
             throw new UnknownCommandResponse(commandName).getError();
 
-        CommandContext context = registeredCommand.getCommandBranchProcessor().handle(
+        CommandContextImpl context = registeredCommand.getCommandBranchProcessor().handle(
                 registeredCommand,
                 commandName,
                 args,
@@ -134,10 +147,11 @@ public abstract class CommandManager {
 
 
         if (context.hasError()) {
-            if (handleError(context, sender, commandName, args, registeredCommand, context.error().getError()))
+            BadCommandResponse err = context.error().get();
+            if (handleError(context, sender, commandName, args, registeredCommand, err.getError()))
                 return true;
 
-            context.error().throwError();
+            err.throwError();
             return false; // should never reach here
         }
         
@@ -189,7 +203,7 @@ public abstract class CommandManager {
                 return true;
         }
 
-        CommandContext context = new CommandContext(sender, registeredCommand.getCommandInfo(), null, null, args, commandName, Map.of());
+        CommandContext context = new CommandContextImpl(sender, registeredCommand.getCommandInfo(), null, null, args, commandName, Map.of());
         for (RegisteredCommand.VirtualCommandNode virtualNode : registeredCommand.getVirtualNodes()) {
             if (virtualNode.callback().apply(context))
                 return true;
@@ -250,9 +264,21 @@ public abstract class CommandManager {
         return true;
     }
 
-    private boolean invoke(CommandContext context, Sender sender, RegisteredVariant registeredVariant) {
+    private ArgumentContext createArgumentContext(CommandContextImpl context) {
+        Map<Class<?>, List<Object>> map = new HashMap<>(context.parsedArgs());
+
+        map.put(CommandContext.class, List.of(context));
+        return new ArgumentContext(
+                context.commandName(),
+                context.args(),
+                context.sender(),
+                Collections.unmodifiableMap(map)
+        );
+    }
+
+    private boolean invoke(CommandContextImpl context, Sender sender, RegisteredVariant registeredVariant) {
         List<Object> parameters = new ArrayList<>(registeredVariant.argumentIndexList().stream()
-                .<Object>map((argumentIndex -> argumentIndex.get(context.toArgumentContext())))
+                .<Object>map((argumentIndex -> argumentIndex.get(createArgumentContext(context))))
                 .toList());
 
         parameters.add(0, registeredVariant.node());

@@ -1,13 +1,11 @@
 package net.apartium.cocoabeans.commands.parsers;
 
-import net.apartium.cocoabeans.commands.GenericNode;
 import net.apartium.cocoabeans.reflect.ConstructorUtils;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
-import java.lang.reflect.GenericDeclaration;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -82,12 +80,14 @@ public class WithParserFactory implements ParserFactory {
     }
 
     @Override
-    public @NotNull List<ParserResult> getArgumentParser(GenericNode node, Annotation annotation, GenericDeclaration obj) {
+    public @NotNull List<ParserResult> getArgumentParser(ParserSite site, ParserScan scan) {
+        Annotation annotation = site.annotation();
+
         if (annotation instanceof WithParsers withParsers) {
             List<ParserResult> result = new ArrayList<>(withParsers.value().length);
 
             for (WithParser withParser : withParsers.value())
-                result.addAll(getArgumentParser(node, withParser, obj));
+                result.addAll(getArgumentParser(site.withAnnotation(withParser), scan));
 
             return result;
         }
@@ -108,7 +108,7 @@ public class WithParserFactory implements ParserFactory {
 
             return List.of(new ParserResult(
                     argumentParser,
-                    obj instanceof Method ? Scope.VARIANT : Scope.CLASS
+                    site.element() instanceof Method ? Scope.VARIANT : Scope.CLASS
             ));
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException e) {
             SharedSecrets.LOGGER.log(System.Logger.Level.WARNING, "Failed to create WithParser", e);
